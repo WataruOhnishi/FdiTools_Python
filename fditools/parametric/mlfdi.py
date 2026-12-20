@@ -8,10 +8,12 @@ Returns ``(Hml, Hls)``.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 from ..frfdata import FrfData
-from ..auxiliary.conversions import theta2ba, ba2theta, ba2hm, hm2ba, vectorize_orders
+from ..auxiliary.conversions import theta2ba, ba2theta, ba2hm, model_ts, fdi_fnorm, fdi_fdenorm, warn_multi_input, hm2ba, vectorize_orders
 from .lsfdi import lsfdi
 from ._residuals import mlfdi_res
 
@@ -49,7 +51,12 @@ def mlfdi(*args, verbose=False):
     nrofb = int(np.sum(mh - ml)) + nrofh
     nrofp = nrofb + n
 
-    Hls, waxis = lsfdi(X, Y, freq, n, mh, ml, cORd, fs)
+    warn_multi_input(nrofi, "mlfdi")
+    # frequency normalisation (continuous time): identify in s/ws
+    freq, wsc = fdi_fnorm(freq, cORd)
+    with warnings.catch_warnings():                 # warned once, above
+        warnings.simplefilter("ignore", UserWarning)
+        Hls, waxis = lsfdi(X, Y, freq, n, mh, ml, cORd, fs)
 
     relax = 0.0 if GN == 1 else 1.0
     Bml, Aml = hm2ba(Hls)
@@ -91,7 +98,9 @@ def mlfdi(*args, verbose=False):
                 dA[rows, jj] = WW
             cnt = mh[h] - ml[h] + 1
             for jc in range(cnt):
-                Qj = Q[:, jc]
+                # column of Q holding the power mh[h]-jc (Q starts at max(mh));
+                # was Q[:, jc], wrong when mh[h] < max(mh)
+                Qj = Q[:, int(np.max(mh)) - mh[h] + jc]
                 WW = (X[:, i] * Qj / se
                       - eb / se ** 3 * (sX2[:, i] * np.real(Num[:, h] * np.conj(Qj))
                                         - np.real(cXY[:, h] * Den * np.conj(Qj))))
@@ -128,5 +137,5 @@ def mlfdi(*args, verbose=False):
         if verbose:
             print(f"Iter {it}: index = {iter0}, cost = {cost0:g}, rel.err = {relerror0:g}")
 
-    Hml = ba2hm(Bml, Aml, nrofi, nrofo)
-    return Hml, Hls
+    Hml = ba2hm(Bml, Aml, nrofi, nrofo, model_ts(cORd, fs))
+    return fdi_fdenorm(Hml, wsc), fdi_fdenorm(Hls, wsc)     # back to s

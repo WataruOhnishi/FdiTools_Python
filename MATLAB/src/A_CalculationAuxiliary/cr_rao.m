@@ -4,16 +4,21 @@ function Fipp = cr_rao(X,Y,freq,B,A,sX2,sY2,cXY,n,mh,ml,cORd,fs)
 % X         : input values of the FRF
 % Y         : output values of the FRF
 % freq      : frequency axis in Hz
-% sX2       : variance of the input frequency domain noise 
-% sY2       : variance of the output frequency domain noise 
-% cXY       : covariance of input and output frequency domain noise 
+% sX2       : PER-COMPONENT variance of the input frequency domain noise
+%             (variance of the real part = half the variance of the
+%             complex noise), as returned by time2frf_ml
+% sY2       : per-component variance of the output frequency domain noise 
+% cXY       : per-component covariance of input and output noise 
+%             NOTE: passing the full complex variances makes the bound
+%             2 times too large (3 dB).
 % n         : order of the denominator polynomial
 % mh,ml     : high and low order of the numerator polynomial
 % B,A       : model in polynomial form 
 % cORd      : if 'c', identification of a continuous time model
 %             if 'd', identification of a discrete time model
 % fs        : sampling frequency (optional parameter)
-% Fipp      : Fisher Information Matrix
+% Fipp      : Fisher Information Matrix of [a_1..a_n, b_mh..b_ml].
+%             The Cramer-Rao bound (covariance) is inv(Fipp).
 % Author    : Thomas Beauduin, KULeuven
 %             PMA division, February 2014
 %%%%%

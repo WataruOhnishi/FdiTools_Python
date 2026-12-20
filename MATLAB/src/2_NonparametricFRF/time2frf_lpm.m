@@ -20,11 +20,14 @@ function [FRF,freq,sG,T] = time2frf_lpm(u,y,fs,varargin)
 %
 % BROADBAND mode (default) -- consecutive-bin local polynomial on the whole
 %   record DFT, for arbitrary / non-periodic excitation.
+%   Returned lines: 1 .. N/2-1 (DC and the Nyquist line are not estimated).
 %
 % u,y     : time-domain input (N x 1) and output (N x nrofo)
 % fs      : sampling frequency [Hz]
 % 'order'     : transient polynomial order R                    (default 2)
-% 'halfwidth' : half window n (neighbours each side, n<P)       (default 2)
+% 'halfwidth' : half window n (neighbours each side). Periodic mode: n<P,
+%               default 2. Broadband mode: 2n+1 > 2(R+1), default R+3
+%               (5 degrees of freedom for the variance estimate).
 % 'band'      : [fl fh] frequency band to return                (default full)
 % 'period'    : samples per period N (enables periodic mode)
 % 'lines'     : excited bin indices ex (1-based into 1..N/2), periodic mode
@@ -37,7 +40,7 @@ function [FRF,freq,sG,T] = time2frf_lpm(u,y,fs,varargin)
 %%%%%
 
 % --- options -------------------------------------------------------------
-R = 2; n = 2; band = []; Nper = []; lines = [];
+R = 2; n = []; band = []; Nper = []; lines = [];
 for k = 1:2:numel(varargin)
     switch lower(varargin{k})
         case 'order',                 R = varargin{k+1};
@@ -71,13 +74,22 @@ if periodic
     Kidx = P*(exb-1) + 1;                    % 1-based index of those lines in the PN grid
     freqAll = (exb-1)*fs/Nper;
     nl   = numel(exb);
-    if n >= P, n = P-1; end                  % neighbours must stay non-excited
-    nprm = R + 2;                            % unknowns: Y0 + t_0..t_R
-    nw   = 2*n + 1;
-    if nw < nprm
-        error('time2frf_lpm:window', ...
-            'Window too small: 2*halfwidth+1 (=%d) < order+2 (=%d).',nw,nprm);
+    if isempty(n), n = 2; nGiven = false; else, nGiven = true; end
+    if n >= P                                % neighbours must stay non-excited
+        if nGiven
+            warning('time2frf_lpm:halfwidth', ...
+                'halfwidth %d reduced to %d (must be < %d periods).',n,P-1,P);
+        end
+        n = P-1;
     end
+    nw   = 2*n + 1;
+    if nw < R + 2                            % too few periods for order R
+        warning('time2frf_lpm:order', ...
+            ['order %d reduced to %d: %d periods give a window of %d bins ', ...
+             '(need order+2). No variance estimate (sG = NaN).'],R,nw-2,P,nw);
+        R = nw - 2;
+    end
+    nprm = R + 2;                            % unknowns: Y0 + t_0..t_R
     powers = 0:R;
     FRF = zeros(nl,nrofo); T = zeros(nl,nrofo); sG = zeros(nl,nrofo);
     for idx = 1:nl
@@ -101,11 +113,15 @@ if periodic
     end
 else
     % ===== BROADBAND LPM (consecutive bins of the whole-record DFT) ========
-    Mmax = floor(Ntot/2);
+    % lines 1 .. N/2-1: the Nyquist line (N even) is excluded, because its DFT
+    % is real-valued and it has no neighbours above it (as in Pintelon's
+    % reference implementation ArbLocalPolyAnal; with it the last 'halfwidth' lines differed).
+    Mmax = floor((Ntot-1)/2);
     U = fft(u); Y = fft(y);
     Uvec = U(2:Mmax+1);                      % skip DC; bin m -> freq m*fs/Ntot
     Yvec = Y(2:Mmax+1,:);
     freqAll = (1:Mmax)'*fs/Ntot;
+    if isempty(n), n = R + 3; end
     nprm = 2*(R+1); nw = 2*n+1;
     if nw <= nprm
         error('time2frf_lpm:window', ...

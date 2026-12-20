@@ -14,7 +14,9 @@ def chi2test(X, Y, freq, FRF, sCR, SYS):
     ----------
     X, Y : (nroff, nrofi)/(nroff, nrofo) spectra (used only for shape)
     freq : (nroff,) Hz
-    FRF, sCR : (nroff, nrofh) measured FRF and Cramer-Rao bound
+    FRF : (nroff, nrofh) measured FRF
+    sCR : (nroff, nrofh) per-component (real/imag) std of the measured FRF, as
+        returned by :func:`time2frf_ml` (``UserData.sCR = sG/sqrt(2)``)
     SYS : dict ``name -> Hm`` (transfer-function arrays)
 
     Returns
@@ -43,11 +45,13 @@ def chi2test(X, Y, freq, FRF, sCR, SYS):
 
     names, models = models_list(SYS)
     nrofm = len(models)
-    N_alfa = 10.5966
+    # |FRF - FRFsys|^2 / sCR^2 is chi^2 distributed with 2 degrees of freedom,
+    # so the 95% bound is chi2inv(0.95, 2) * sCR^2 = -2*log(0.05) * sCR^2.
+    N_alfa = -2.0 * np.log(1.0 - 0.95)             # = 5.9915
 
     var = np.zeros((nroff, nrofh))
     for h in range(nrofh):
-        var[:, h] = N_alfa * sCR[:, h] / 2.0
+        var[:, h] = N_alfa * sCR[:, h] ** 2
 
     err = np.zeros((nroff, nrofm, nrofh))
     tag = []

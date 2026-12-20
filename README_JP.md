@@ -3,7 +3,7 @@
 *[English](README.md) | 日本語*
 
 周波数領域システム同定ツールボックス **FdiTools** の Python 移植版です
-([WataruOhnishi/FdiTools](https://github.com/WataruOhnishi/FdiTools)(MATLAB 版・v3.0)の Python 版)。
+([WataruOhnishi/FdiTools](https://github.com/WataruOhnishi/FdiTools)(MATLAB 版・v3.1.0)の Python 版)。
 MATLAB 版の API・アルゴリズムを [`numpy`](https://numpy.org/) /
 [`scipy`](https://scipy.org/) / [`python-control`](https://python-control.readthedocs.io/)
 の上で再現しています。
@@ -63,8 +63,8 @@ pip install -e ".[test]"  # さらに pytest + matplotlib(例とテストに必�
 ### 4. 動作確認
 
 ```bash
-python -c "import fditools; print(fditools.__version__)"   # -> 0.2.0
-pytest                                                     # 45 件パスするはず
+python -c "import fditools; print(fditools.__version__)"   # -> 0.3.0
+pytest                                                     # 62 件パスするはず
 python examples/step2_nonparametric_frf.py                 # 例を実行
 ```
 
@@ -150,7 +150,7 @@ fig, _ = fdi.bode_fdi(Pest)            # インライン表示
 | `1_ExcitationDesign` | `fditools.excitation` | `multisine`, `sweptsine`, `prbs`, `multisine2hdr`, 位相設計補助 |
 | `2_NonparametricFRF` | `fditools.nonparametric` | `pretreat`, `time2frf_ml`, **`time2frf_lpm`**, `time2frf_h1`, `time2frf_log`, `splinefit` |
 | `3_NonlinearDistortions` | `fditools.nonlinear` | `time2bla`, **`time2bla_mimo`**, `time2nld` |
-| `4_ParametricEstimation` | `fditools.parametric` | `lsfdi`, `wlsfdi`, `nlsfdi`, `mlfdi`, `gtlsfdi`, `btlsfdi`, `ssfdi`, **`frf2modal`** |
+| `4_ParametricEstimation` | `fditools.parametric` | `lsfdi`, `wlsfdi`, `nlsfdi`, `mlfdi`, `gtlsfdi`, `btlsfdi`, **`frf2modal`** |
 | `5_SelectionValidation` | `fditools.validation` | `chi2test`, `costtest`, `residtest` |
 | `A_CalculationAuxiliary` | `fditools.auxiliary` | `ba2theta`, `theta2ba`, `ba2hm`, `hm2ba`, `hfrf`, `cr_rao`, **`frfconf`**, `f2t`, `t2f`, `dbm`, `phs`, `fdel_fdi`, `fcat_fdi`, `fdicohere`, `bode_fdi` |
 
@@ -169,6 +169,50 @@ fig, _ = fdi.bode_fdi(Pest)            # インライン表示
   `line`/`band` 表示を追加。
 * FRF の標準偏差は `UserData.sG`(`= sqrt(2)*sCR`、旧 `sGhat`)になりました。
   `UserData.nrofp`(平均周期数)と `UserData.method` も保持します。
+
+### 0.3.0 の変更 ―― FdiTools v3.1.0 に同期
+
+Pintelon & Schoukens (2012) と照らして見つかった不具合の修正です。モータベンチのデータで、
+修正後の MATLAB 版と機械精度で一致することを確かめています。**(結果が変わる)** と書いた項目は
+数値が変わります。
+
+* **`gtlsfdi`、`btlsfdi`** ―― 列の共分散をコレスキー分解します(MATLAB 版でもこの移植版でも、
+  これまで分解されていませんでした)。GTLS が評価関数の最小点を返すようになり、離散時間モデルでも
+  正しく動きます。**(結果が変わる)**
+* **`chi2test`、`residtest`、`costtest`** ―― 限界は χ²(2) の 95 % 点 × `sCR²`、残差は
+  `sqrt(2)*sCR` で正規化、`costtest` は最尤コスト(`mlfdi` が最小化する値)と区間
+  `(M-1)/(M-2)·(F − n_θ/2) ± 2σ` を返します。正しいモデルが名目どおりの率で限界を超えるように
+  なりました。**(結果が変わる)**
+* **`time2frf_ml`** ―― `cXY` を MATLAB と同じ `E{N_Y conj(N_X)}` にしました(移植版は共役に
+  なっていて、雑音に相関があると `sCR`/`sG` も変わっていました)。MIMO の `sG` は複素数全体の
+  標準偏差で、入力雑音と入出力の相関を含みます。odd・odd-odd マルチサインでは励振線だけを
+  返します。`FRFn` は 1/2 になりました。**(結果が変わる)**
+* **`time2bla`、`time2bla_mimo`、`time2nld`** ―― 実現を黙って転置しません。分散の差が負のときは
+  0 にします。`time2bla_mimo` は SISO/SIMO のデータも受け取り、1 実現あたりのひずみの標準偏差
+  `sG_s` を返します。`Yn` は 1/2 になりました(6 dB 過大でした)。**(結果が変わる)**
+* **`multisine`** ―― `'odd'`・`'odd-odd'` は常に高調波 2k+1・4k+1 を励振します。独立なランダム
+  位相の実現を作る `seed`(整数または `'shuffle'`)を追加しました(既定の信号は変わりません)。
+  離散時間の `Hampl` に対応しました。
+* **離散時間モデル** ―― `cORd='d'` のとき、すべての推定器が `dt = 1/fs` のモデルを返します。
+  `hfrf`、`bode_fdi`、検証の関数は、そのモデルを単位円上で評価します。
+* **`time2frf_lpm`** ―― 任意励振のモードが既定値で動きます(窓の半幅は `order+3`)。周期モードは、
+  窓や次数を下げる必要があるときにエラーではなく警告を出します。**`time2frf_h1`** ―― `fl`、`fh`
+  は `df` によらず Hz、窓は MATLAB の `hanning` と同じ。**`time2frf_log`** ―― コヒーレンスを
+  全ブロックから計算します。
+* **周波数の正規化**(`lsfdi`、`wlsfdi`、`nlsfdi`、`mlfdi`、`gtlsfdi`、`btlsfdi`)――
+  連続時間モデルを `s/ws`(`ws = 2*pi*sqrt(fmin*fmax)`)で同定し、極・零点・ゲインで `s` に
+  戻します。低次の結果は変わりません。2 kHz までの 8 次モデルは、これまで LS/WLS/NLS/ML が
+  破綻していましたが、雑音の水準まで当てはまるようになりました。
+* **`mlfdi`** ―― 分子の次数が最大より小さい伝達関数(SIMO、たとえば `mh = [2, 0]`)で、分子の
+  ヤコビ行列が誤ったべきを使っていました。最尤の最小点に収束するようになりました。**(結果が変わる)**
+* **`time2frf_lpm`**(任意励振)―― ナイキスト線を推定せず、隣接線としても使いません。Pintelon に
+  よる参照実装 `ArbLocalPolyAnal` と全線で一致します。**(結果が変わる)**
+* `lsfdi`、`mlfdi`、`gtlsfdi`、`btlsfdi` は、入力が 2 つ以上のデータに警告を出します(SISO/SIMO 用の
+  推定器です。MIMO には FRF を使う推定器か `frf2modal` を使ってください)。
+* **`ssfdi` を削除**(作業中の部分空間法。MATLAB 3.1.0 と同じ)。
+* **`bode_fdi`** ―― `style='band'` が、信頼円を振幅と**位相の両方**に陰影表示します
+  (MATLAB v3.0.1 と同じ)。
+* `MATLAB/` は現在の FdiTools の `master` です。
 
 ## リポジトリ構成
 
@@ -234,7 +278,7 @@ python examples/step2_nonparametric_frf.py      # 任意のサンプルを実行
 
 ### Step 1–5 ワークフロー
 
-MATLAB `Step_1`–`Step_5` の移植。元のモータベンチ計測データ
+MATLAB `Step_1`、`Step_2`、`Step_4`–`Step_6` の移植。元のモータベンチ計測データ
 (`MATLAB/Examples/private/*.mat`、SciPy で直接読込 ―― **MATLAB 不要**)で動作します。
 
 **Step 1 — 励振設計** &nbsp;(`step1_excitation_design.py` ← `Step_1_ExcitationDesign.m`): multisine / PRBS / 掃引正弦。
@@ -246,17 +290,24 @@ MATLAB `Step_1`–`Step_5` の移植。元のモータベンチ計測データ
 ![Step 2 motor](docs/img/step2_frf_motor.png)
 ![Step 2 load](docs/img/step2_frf_load.png)
 
-**Step 3 — 非線形歪み** &nbsp;(`step3_nonlinear_distortions.py` ← `Step_3_NonlinearDistortions.m`): 線形 / 偶数次 / 奇数次 / ノイズの分離(`MultisineTypeB.mat`)。
+**Step 3 — 非線形歪み** &nbsp;(`step3_nonlinear_distortions.py` ← `Step_4_NonlinearDistortions.m`): 線形 / 偶数次 / 奇数次 / ノイズの分離(`MultisineTypeB.mat`)。
 
 ![Step 3](docs/img/step3_nonlinear.png)
 
-**Step 4 — パラメトリック推定** &nbsp;(`step4_parametric_estimation.py` ← `Step_4_ParametricEstimation.m`): SIMO の決定論的(WLS/NLS)・確率的(ML/BTLS)推定。
+**Step 4 — パラメトリック推定** &nbsp;(`step4_parametric_estimation.py` ← `Step_5_ParametricEstimation.m`): SIMO の決定論的(WLS/NLS)・確率的(ML/BTLS)推定。
 
 ![Step 4 deterministic](docs/img/step4_deterministic.png)
 ![Step 4 stochastic](docs/img/step4_stochastic.png)
 
-**Step 5 — 選択と検証** &nbsp;(`step5_selection_validation.py` ← `Step_5_SelectionValidation.m`): 残差白色性・コスト関数・カイ二乗検定。
+**Step 5 — 選択と検証** &nbsp;(`step5_selection_validation.py` ← `Step_6_SelectionValidation.m`): 残差白色性・コスト関数・カイ二乗検定。
 
+線形モデルとしては十分です(誤差は FRF より約 19 dB 下)。しかし残差は**雑音ではありません**。
+このベンチは雑音がとても小さく、モデル誤差が測定の不確かさ σ_Ĝ より 17〜25 dB 上にあるので、
+3 つの検定はすべてのモデルを棄却します。一部は 4 次モデルの構造による、なめらかなモデル誤差です。
+残りは毎周期繰り返す線ごとのさざ波で、Step 3 の非線形ひずみと整合します(内訳は MATLAB 版の
+ギャラリーの [Step 6](MATLAB/docs/Examples_Steps_SISO_JP.md) を参照)。
+
+![Step 5 summary](docs/img/step5_summary.png)
 ![Step 5 residuals](docs/img/step5_residuals.png)
 ![Step 5 cost](docs/img/step5_cost.png)
 ![Step 5 chi2](docs/img/step5_chi2.png)
@@ -280,8 +331,9 @@ MATLAB `Tutorial_*` の移植。ベンチマークプラント `mdl.Pv(1,1)` を
 
 ![Tutorial 1 qlog](docs/img/tutorial_1_qlog.png)
 
-**Tutorial 2 — 反復(experiment 結合)** &nbsp;(`tutorial_2_iterative.py`): 3 実験を `fcat_fdi`/`fdel_fdi` で結合。
+**Tutorial 2 — 反復(experiment 結合)** &nbsp;(`tutorial_2_iterative.py`): 3 実験を `fcat_fdi`/`fdel_fdi` で結合。影は 95 % 信頼帯(`frfconf` × `sG`、振幅と位相)で、反復設計により 100 Hz 以上で細くなります。
 
+![Tutorial 2 single](docs/img/tutorial_2_single.png)
 ![Tutorial 2 iterative](docs/img/tutorial_2_iterative.png)
 
 **Tutorial 3 — 入力非線形** &nbsp;(`tutorial_3_nonlinear_in.py`)。
@@ -354,10 +406,8 @@ P0, label = benchmark_plant()   # 変換済みなら本物、無ければ合成
 * **`msinl2p`** は `multisine` が使う入力のみのクレストファクタ最小化を移植。追加
   ハーモニクス(snow, `Fa`)と入出力(`H`)分岐は未移植で `NotImplementedError`。
 * **`splinefit`** は SciPy ベースの最小二乗スプライン。原典のロバスト反復・微分拘束は未移植。
-* **`ssfdi`** は MATLAB の「work in progress」関数の移植(対話的な次数入力は必須引数
-  `order` に置換)。
-* **`gtlsfdi`/`btlsfdi`** は原典の `try chol(A)…catch` 挙動(`catch` 側が常に実行)を
-  忠実に再現し、結果が MATLAB と一致します。
+* **`lsfdi` … `btlsfdi`** は `python-control` の伝達関数を係数の形で返します(MATLAB は `zpk`)。
+  同定そのものは正規化した周波数変数で行うので、数値的な条件は同じです。
 * **描画**(`bode_fdi`)は `matplotlib` が必要で、遅延 import します。
 * **`frf2modal`** の比例減衰は実モード形状で一貫実装(比例減衰の正しい構造)。一般減衰は
   MATLAB 同様に複素モード形状を保持します。

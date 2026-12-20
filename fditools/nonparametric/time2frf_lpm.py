@@ -16,6 +16,8 @@ Pintelon & Schoukens 2012, Ch. 7.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 from ..frfdata import FrfData, UserData
@@ -55,7 +57,7 @@ def _lpm_mimo_orthogonal(u, y, fs, R, n, band, nrofs, ex):
         Kr = np.hstack([(m == 0).astype(float)[:, None],
                         (m[:, None].astype(float)) ** powers[None, :]])
         c11 = np.real(np.diag(np.linalg.inv(Kr.T @ Kr)))[0]
-        q = max(nw - nprm, 1)
+        q = nw - nprm
         for j in range(nl):
             rr = np.clip(Kidx[j] + m, 0, PN - 1)
             Yw = Ye[rr, :]
@@ -63,7 +65,10 @@ def _lpm_mimo_orthogonal(u, y, fs, R, n, band, nrofs, ex):
             Y0[:, e, j] = th[0, :]
             U0[:, e, j] = Ue[Kidx[j], :]
             res = Yw - Kr @ th
-            vY0[:, e, j] = np.real(np.sum(np.conj(res) * res, axis=0)) / q * c11
+            if q >= 1:
+                vY0[:, e, j] = np.real(np.sum(np.conj(res) * res, axis=0)) / q * c11
+            else:
+                vY0[:, e, j] = np.nan               # no degree of freedom left
 
     G = np.zeros((ny, nu, nl), dtype=complex)
     sG = np.zeros((ny, nu, nl))
@@ -168,7 +173,7 @@ def _lpm_core(U, Y, R, n):
     return G, T, sG
 
 
-def time2frf_lpm(u, y, fs, order=2, halfwidth=2, band=None,
+def time2frf_lpm(u, y, fs, order=2, halfwidth=None, band=None,
                  period=None, lines=None):
     """Return ``(FRF, freq, sG, T)``.
 
@@ -178,7 +183,10 @@ def time2frf_lpm(u, y, fs, order=2, halfwidth=2, band=None,
     y : (N,) or (N, nrofo)  output time data
     fs : float              sampling frequency [Hz]
     order : int             transient polynomial order ``R`` (default 2)
-    halfwidth : int         half window ``n`` (neighbours each side; default 2)
+    halfwidth : int         half window ``n`` (neighbours each side).  Periodic
+        mode: ``n < P`` periods, default 2.  Broadband mode: needs
+        ``2n+1 > 2(order+1)``, default ``order+3`` (5 degrees of freedom for
+        the variance estimate).
     band : (fl, fh), optional   frequency band to return (default: full)
     period : int, optional      samples per period ``N`` -> enables periodic mode
     lines : array_like, optional excited bin indices (**0-based**, into 0..N/2),
@@ -193,6 +201,9 @@ def time2frf_lpm(u, y, fs, order=2, halfwidth=2, band=None,
     """
     u = np.asarray(u, dtype=float)
     y = np.asarray(y, dtype=float)
+    n_given = halfwidth is not None
+    if not n_given:
+        halfwidth = 2 if (period is not None and lines is not None) else int(order) + 3
     if u.ndim == 3:                                   # orthogonal MIMO LPM
         if period is None or lines is None:
             raise ValueError("MIMO LPM needs 'period' and 'lines'.")
@@ -225,13 +236,18 @@ def time2frf_lpm(u, y, fs, order=2, halfwidth=2, band=None,
         Kidx = P * exb                                   # 0-based bins in PN grid
         freq_all = exb * fs / Nper
         nl = exb.size
-        if n >= P:
+        if n >= P:                                   # neighbours must stay non-excited
+            if n_given:
+                warnings.warn(f"halfwidth {n} reduced to {P - 1} (must be < {P} "
+                              "periods).")
             n = P - 1
-        nprm = R + 2
         nw = 2 * n + 1
-        if nw < nprm:
-            raise ValueError(f"window too small: 2*halfwidth+1 (={nw}) < "
-                             f"order+2 (={nprm}).")
+        if nw < R + 2:                               # too few periods for order R
+            warnings.warn(f"order {R} reduced to {nw - 2}: {P} periods give a "
+                          f"window of {nw} bins (need order+2). No variance "
+                          "estimate (sG = NaN).")
+            R = nw - 2
+        nprm = R + 2
         powers = np.arange(R + 1)
         nrofo = Y.shape[1]
         FRF = np.zeros((nl, nrofo), dtype=complex)
@@ -256,7 +272,10 @@ def time2frf_lpm(u, y, fs, order=2, halfwidth=2, band=None,
             else:
                 sG[idx, :] = np.nan
     else:
-        Mmax = Ntot // 2
+        # lines 1 .. N/2-1: the Nyquist line (N even) is excluded, because its
+        # DFT is real-valued and it has no neighbours above it (as in Pintelon's
+        # reference implementation ArbLocalPolyAnal)
+        Mmax = (Ntot - 1) // 2
         U = np.fft.fft(u[:, 0])
         Y = np.fft.fft(y, axis=0)
         Uvec = U[1:Mmax + 1]

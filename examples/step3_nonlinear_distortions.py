@@ -1,5 +1,5 @@
 """Step 3 - Non-linear distortion detection (Python port of
-``Examples/Step_3_NonlinearDistortions.m``).
+``Examples/Step_4_NonlinearDistortions.m``).
 
 Uses the random odd-odd multisine experiment (``MultisineTypeB.mat``) to split
 the output spectrum into linear / even / odd / noise contributions.

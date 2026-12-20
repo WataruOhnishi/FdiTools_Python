@@ -22,6 +22,10 @@ def prbs(fs, log2N, bitno=None, startnum=None):
     """Generate a PRBS / maximum-length binary sequence.
 
     Returns ``(bitseries, X, freq, nextstnum)`` with ``bitseries`` in ``{+1,-1}``.
+
+    ``fs`` (clock frequency [Hz]) is used for ``freq`` only.  ``X`` holds the
+    Fourier coefficients (:func:`t2f`) of the *sampled* bit series; the sinc
+    envelope of a zero-order-hold reconstruction is not included.
     """
     if bitno is None:
         bitno = 2 ** log2N - 1

@@ -16,18 +16,30 @@ from ..frfdata import FrfData, UserData
 def time2bla(x, y, fs, fl, fh, df):
     """Return ``(X, Y, FRF, freq, Gbla, sX2, sY2, cXY)``.
 
-    Gbla rows: ``[mean FRF, std total, std noise, std nonlinear]``.
+    x, y : periodic measurement, one **column per realization** (rows = time
+        samples, an integer number of periods ``fs/df``).  A single realization
+        may also be given 1-D or as a row.
+    Gbla rows: ``[BLA, std total, std noise, std of the stochastic nonlinear
+        distortions]`` (the last one is 0 where total <= noise).  Only the
+        *excited* lines are meaningful: at a non-excited line ``Y/X`` is a ratio
+        of noise.
+    X, Y, FRF : spectra averaged over periods and realizations and ``Y/X``.
+        With several realizations of different phases these averages have no
+        meaning - use ``Gbla[0]``.
     """
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     if x.ndim == 1:
         x = x[:, None]
         y = y[:, None]
-    if x.shape[0] < x.shape[1]:
-        x = x.T
-        y = y.T
 
     nrofs = int(round(fs / df))
+    if x.shape[0] < nrofs and x.shape[1] >= nrofs:      # row-wise data
+        x = x.T
+        y = y.T
+    if x.shape[0] < nrofs:
+        raise ValueError(f"x must hold at least one period (fs/df = {nrofs} "
+                         "samples) per column.")
     nl = int(np.ceil(fl / df))
     nh = int(np.floor(fh / df))
     freq = np.arange(nl, nh + 1) * df
@@ -52,7 +64,8 @@ def time2bla(x, y, fs, fl, fh, df):
     Gbla[1, :] = mean_over_p.std(axis=0, ddof=1) / np.sqrt(nrofm)
     std_over_p = Ff.std(axis=1, ddof=1)                        # (nrofm, nroff)
     Gbla[2, :] = (np.mean(std_over_p ** 2, axis=0) / (nrofm * nrofp)) ** 0.5
-    Gbla[3, :] = (nrofm * np.abs(Gbla[1, :] ** 2 - Gbla[2, :] ** 2)) ** 0.5
+    Gbla[3, :] = (nrofm * np.maximum(np.real(Gbla[1, :]) ** 2
+                                     - np.real(Gbla[2, :]) ** 2, 0.0)) ** 0.5
 
     sXp = np.zeros((nrofm, nroff))
     sYp = np.zeros((nrofm, nroff))
@@ -63,7 +76,8 @@ def time2bla(x, y, fs, fl, fh, df):
         for ii in range(nroff):
             a = Xf[m, :, ii] - Xf[m, :, ii].mean()
             b = Yf[m, :, ii] - Yf[m, :, ii].mean()
-            cXYp[m, ii] = np.sum(a * np.conj(b)) / (nrofp - 1) / 2.0 / nrofp
+            # MATLAB cov(x,y)(1,2) = sum(conj(x-mx).*(y-my))/(N-1) = E{N_Y conj(N_X)}
+            cXYp[m, ii] = np.sum(np.conj(a) * b) / (nrofp - 1) / 2.0 / nrofp
     sX2 = sXp.mean(axis=0)
     sY2 = sYp.mean(axis=0)
     cXY = cXYp.mean(axis=0)
@@ -71,9 +85,6 @@ def time2bla(x, y, fs, fl, fh, df):
     X = Xf.mean(axis=1).mean(axis=0)
     Y = Yf.mean(axis=1).mean(axis=0)
     FRF = Y / X
-    sCR = 2.0 * np.abs(FRF) * (sX2 / np.abs(X) ** 2
-                              + sY2 / np.abs(Y) ** 2
-                              - 2.0 * np.real(cXY / (np.conj(X) * Y)))
     return X, Y, FRF, freq, Gbla, sX2, sY2, cXY
 
 
@@ -93,12 +104,23 @@ def time2bla_mimo(x, y, ms, M):
     Returns
     -------
     dict with ``G`` (:class:`FrfData`, the BLA), ``freq``, ``sG_total``,
-    ``sG_noise``, ``sG_nl`` (= sqrt(max(total^2 - noise^2, 0))), ``M``, ``nrofp``.
+    ``sG_noise``, ``sG_nl`` (= sqrt(max(total^2 - noise^2, 0)): the stochastic
+    nonlinear distortion std **on the BLA**, the mean over the ``M``
+    realizations), ``sG_s`` (= sqrt(M)*sG_nl: the std of the stochastic
+    nonlinear distortions of **one** realization; same quantity as ``Gbla[3]``
+    of :func:`time2bla`), ``M``, ``nrofp``.
+
+    SISO/SIMO data (one experiment per realization, ``x`` of shape
+    ``(N, 1, M)`` or ``(N, M)``) is accepted as well.
     """
     from ..nonparametric.time2frf_ml import time2frf_ml
 
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
+    if x.ndim == 2:                                   # (N, M): SISO realizations
+        x = x[:, None, :]
+    if y.ndim == 2:
+        y = y[:, None, :]
     ne = x.shape[2]
     if ne % M != 0:
         raise ValueError(f"ne ({ne}) must be a multiple of M ({M}).")
@@ -109,7 +131,10 @@ def time2bla_mimo(x, y, ms, M):
     nrofp = None
     for m in range(M):
         idx = slice(m * nper, (m + 1) * nper)
-        Pm = time2frf_ml(x[:, :, idx], y[:, :, idx], ms)
+        xm, ym = x[:, :, idx], y[:, :, idx]
+        if xm.shape[1] == 1 and xm.shape[2] == 1:     # SISO/SIMO: matrix core
+            xm, ym = xm[:, :, 0], ym[:, :, 0]
+        Pm = time2frf_ml(xm, ym, ms)
         if m == 0:
             ny, nu, nl = Pm.response.shape
             Gall = np.zeros((ny, nu, nl, M), dtype=complex)
@@ -117,7 +142,10 @@ def time2bla_mimo(x, y, ms, M):
             freq = Pm.freq
             nrofp = Pm.userdata.nrofp
         Gall[:, :, :, m] = Pm.response
-        Vn[:, :, :, m] = np.asarray(Pm.userdata.sG) ** 2
+        sGm = np.asarray(Pm.userdata.sG)
+        if sGm.ndim == 2:                             # SISO/SIMO core: (nl, ny)
+            sGm = sGm.T.reshape(ny, 1, nl)
+        Vn[:, :, :, m] = sGm ** 2
 
     Gbla = Gall.mean(axis=3)
     Vtot = np.var(Gall, axis=3, ddof=1) / M           # var of the mean (noise+NL)
@@ -127,4 +155,5 @@ def time2bla_mimo(x, y, ms, M):
     ud = UserData(sG=np.sqrt(Vtot), method="bla", nrofp=nrofp)
     return {"G": FrfData(Gbla, freq, userdata=ud), "freq": freq,
             "sG_total": np.sqrt(Vtot), "sG_noise": np.sqrt(Vnoise),
-            "sG_nl": np.sqrt(Vnl), "M": M, "nrofp": nrofp}
+            "sG_nl": np.sqrt(Vnl), "sG_s": np.sqrt(M * Vnl),
+            "M": M, "nrofp": nrofp}

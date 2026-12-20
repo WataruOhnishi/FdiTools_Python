@@ -1,5 +1,7 @@
 # FdiTools 3.0 — SISO/SIMO Step examples
 
+> 🇯🇵 日本語版: [Examples_Steps_SISO_JP.md](Examples_Steps_SISO_JP.md)
+
 Result gallery for the single-input workflow (`Examples/Step_1` … `Step_6`).
 Run an example, then `savefigs('<name>')` (or `export_all_figs`) to regenerate the
 images in `Examples/plot/`. See also [MIMO Steps](Examples_Steps_MIMO.md),
@@ -115,68 +117,117 @@ estimators fitted to the FRF; the uncertainty `sG` bounds the achievable fit.
 ---
 
 ## Step 6 — Model selection & validation
-Three independent tests answer two questions: **which estimator is best** and
-**is the model adequate?** The plant is the 2-inertia motor bench (one resonance;
-two outputs θ_m, θ_l), fitted by six estimators (gtls / ls / wls / nls / ml / btls).
+Three tests answer two questions: **which estimator is best** and **is the
+residual down to the measurement noise?** The plant is the 2-inertia motor bench
+(one resonance; two outputs θ_m, θ_l), fitted by six estimators
+(gtls / ls / wls / nls / ml / btls) with a 4th-order model.
 
 | test | what it checks | yardstick |
 |---|---|---|
-| 1 — residual whiteness | the **shape** (correlation) of the residual | white-noise confidence bounds |
-| 2 — residual cost | the **level** of the residual (down to the noise?) | the noise floor (E[V] ≈ F − nθ) |
-| 3 — χ² modeling error | model error vs the **measurement uncertainty** | the FRF CR bound σ_Ĝ (= sCR) |
+| 1 — residual whiteness | the **shape** (correlation) of the residual | 50 % / 95 % bounds of a white residual |
+| 2 — residual cost | the **level** of the residual (down to the noise?) | 95 % interval of the ML cost for noise only, E[V] ≈ (M−1)/(M−2)·(F − n_θ/2) |
+| 3 — χ² modeling error | model error per frequency vs the **measurement uncertainty** | 95 % bound from the FRF uncertainty σ_Ĝ |
+
+**Result in one sentence: the linear model is adequate as a linear model (its
+error is about 19 dB, i.e. ≈ 11 %, below the FRF), but the residual is not
+noise — it is dominated by nonlinear distortions, so all three tests reject
+every model.** This is what a low-noise measurement looks like: the tests
+compare the model error with the *noise*, and here the FRF is measured with a
+signal-to-noise ratio of 35–44 dB (M = 19 periods).
+
+### The key figure — FRF, model error and measurement uncertainty
+![FRF, model error and uncertainty](../Examples/plot/Step_6_SelectionValidation_05.png)
+
+For the ML model: the model error `|Ĝ − G_ML|` (red) lies about **19 dB below
+the FRF** on both outputs, and about **25 dB (θ_m) / 16 dB (θ_l) above σ_Ĝ**
+(dashed). The model follows the FRF well, yet what is left over is far larger
+than the noise. (Compare Fig. 11-8 of Pintelon & Schoukens 2012, where a model
+that "looks good" has a cost of 4964.8 against an expected 95.5.)
+
+**Why it is not noise.** The noise variance is estimated from the scatter
+between the periods of the periodic excitation. Nonlinear distortions (and
+encoder quantization, friction, cogging) repeat identically in every period, so
+they are *not* in that variance and end up on the "model error" side. Step 4
+shows the same bench with odd and even distortions 20–30 dB above the noise
+level.
+
+**How much of the residual is which.** Three checks on this data set:
+
+- *The noise level is right.* Recomputed directly from the per-period FRFs it
+  is the same (FRF repeatable to 0.6 % / 1.8 %), and the FRFs of the first and
+  the second half of the periods differ by 1.15 / 1.33 times the predicted
+  standard deviation (1.18 expected for noise only).
+- *The FRF itself is rough.* Without any model, the third difference of the FRF
+  over neighbouring lines is about **15 dB above** what the noise allows (away
+  from the resonance). This line-to-line ripple repeats in every period, and no
+  rational model can follow it: it is the part attributed to nonlinear
+  distortion. It alone keeps the cost at roughly 40 times its noise-only value.
+- *The rest is smooth model error of the 4th-order structure.* An independent
+  fit (`tfest`, weighted by 1/σ_Ĝ) with the same structure gives the same error
+  as `mlfdi` (19–20 dB below the FRF). Richer models (4/4 up to 10/10) bring it
+  to ≈ 30 dB (θ_m) and 22–24 dB (θ_l) below the FRF, but the cost stays about
+  100 times above its noise-only value.
+
+(The attribution of the rough part to nonlinear distortion rests on the
+agreement with Step 4; the distortions are not separated on the Step 6 data
+itself.)
 
 ### Test 1 — residual whiteness (one figure per output)
-Residual autocorrelation vs lag; **solid black = 95 %** bound, **dashed = 50 %**
-bound; the title reports the fraction of lags exceeding each bound. A *white*
-residual exceeds the 95 %/50 % bounds only ≈5 %/50 % of the time, so a **small
-exceedance = good** (no left-over, unmodelled dynamics). The bounds widen at
-large lags because fewer samples remain.
+Autocorrelation of the normalised residual vs lag, on a logarithmic axis;
+**solid black = 95 %** bound, **dashed = 50 %** bound; the title reports the
+percentage of lags above each bound. A residual that is only noise exceeds the
+bounds at ≈ 5 % / 50 % of the lags and has a lag-0 value of ≈ 1. Here every
+estimator is 2–4 decades above the bounds at **100 % of the lags**. ls and gtls
+also show a strong structure around lag 0 (a systematic, smooth model error);
+for wls / nls / ml / btls the correlation is flatter.
 
 ![residual whiteness, output θ_m](../Examples/plot/Step_6_SelectionValidation_01.png)
 ![residual whiteness, output θ_l](../Examples/plot/Step_6_SelectionValidation_02.png)
 
 ### Test 2 — residual cost (estimator comparison)
-One bar per estimator (blue = H₁₁ iq→θ_m, red = H₁₂ iq→θ_l); the **dashed line is
-the noise level**. A bar near the noise floor ⇒ the residual is essentially noise
-(good); well above ⇒ remaining **model error / bias**. Order: **gtls / ls are
-worst** (ls ignores the noise weighting; gtls mis-weights the
-errors-in-variables structure), improving wls → nls → ml → **btls, which reaches
-the noise floor** — exactly as theory predicts (estimators that correctly treat
-input *and* output noise are efficient).
+One pair of bars per estimator (blue = H₁₁ iq→θ_m, red = H₁₂ iq→θ_l) on a
+logarithmic axis; the **dashed lines are the 95 % interval** the ML cost would
+have if the residual were noise only (≈ 216–285 for F = 240, M = 19).
+
+- **ls / gtls: ≈ 2·10⁶** — a factor 10–20 worse than the others (large bias).
+- **wls → nls → btls → ml: 1.6·10⁵ → 1.0·10⁵** (H₁₁) — the ranking of the
+  estimators is still clear, btls and ml lowest (ml has the lowest total cost,
+  as it should: it minimises this cost).
+- **All of them are 200–10 000 times above the interval**: none reaches the
+  noise level.
 
 ![estimator selection: residual cost](../Examples/plot/Step_6_SelectionValidation_03.png)
 
-> Test 1 can pass while Test 2 sits slightly above the floor — not a
-> contradiction: Test 1 is the residual's **shape**, Test 2 is its **level**
-> ("no concentrated leftover, but a small broadband error remains").
+### Test 3 — χ² modeling error vs the measurement uncertainty
+Per frequency, the squared modeling error `|G_model − Ĝ|²` (coloured) against
+its 95 % bound for a noise-only residual (**black**, = χ²₀.₉₅(2)·sCR²).
+**Below** the black line ⇒ the error is buried in the measurement noise;
+**above** ⇒ a systematic error at that frequency. Here the errors are 2–3
+decades above the bound over the whole band for θ_m, and approach it only above
+≈ 150 Hz for θ_l.
 
-### Test 3 — χ² modeling error vs the CR bound (one figure per output)
-Per frequency, the modeling error `|G_model − Ĝ_meas|` (coloured) is compared
-with the measurement uncertainty σ_Ĝ (= sCR, **black**). **Below** the black line
-⇒ the error is buried in the measurement noise → **adequate** (cannot do better
-with this data); **above** it ⇒ a systematic model error there. Here the errors
-stay below the CR bound across the band, rising toward it near the resonance (the
-hardest region to fit).
+![χ² modeling error vs its 95 % bound](../Examples/plot/Step_6_SelectionValidation_04.png)
 
-![χ² modeling error vs CR bound](../Examples/plot/Step_6_SelectionValidation_04.png)
-
-### What the "CR bound" is (and is not)
-The Cramér–Rao bound is the **lower bound on the variance of an *estimate***
-(`Cov(θ̂) ⪰ Fi⁻¹`), fixed by the experiment + noise + model structure. It does
-**not** depend on which estimator you use, and it is **not** the residual. In
-Test 3 the `crlb` line is the **non-parametric FRF uncertainty** σ_Ĝ (= sCR) —
-the measurement floor against which the model error is judged. (The dashed
-"noise floor" in Test 2 is a *different* floor: the expected residual cost. Both
-are "floors", but distinct quantities.)
+### What the black line is (and is not)
+It is the **non-parametric FRF uncertainty** σ_Ĝ (= √2·sCR) scaled to a 95 %
+bound — the measurement floor against which the model error is judged. It is not
+the Cramér–Rao bound of the parameters (`Cov(θ̂) ⪰ Fi⁻¹`, see `cr_rao`), and it
+is not the residual. The dashed interval in Test 2 is a *different* floor: the
+expected residual cost.
 
 ### Bottom line
-- **Best estimators: btls / ml** (residual cost closest to the noise floor;
-  residuals white). **Avoid ls / gtls** (large bias).
-- **Model is adequate**: residuals white (Test 1) and model error ≤ CR bound
-  almost everywhere (Test 3).
-- **Room to improve**: residual cost slightly above the floor (esp. H₁₁) and the
-  error rises near the resonance → raise the model order *n*, concentrate
-  excitation around the resonance, or revisit the transient removal.
+- **Best estimators: btls / ml** (lowest cost). **Avoid ls / gtls** (cost 10–20
+  times larger, structured residual).
+- **The model is adequate as a linear model**: its error is ≈ 19 dB below the
+  FRF.
+- **The residual is not noise**: all three tests reject every model, because the
+  residual is 16–25 dB above the measurement uncertainty. Part of it is smooth
+  model error that a richer model removes (down to ≈ 30 dB below the FRF); the
+  rest is a line-to-line ripple about 15 dB above the noise that no linear
+  model can follow, consistent with the nonlinear distortions of Step 4.
+- **What to do next**: quantify the distortions with several random-phase
+  realizations (`time2bla`, Step_MIMO4) and use the *total* variance (noise +
+  nonlinear distortion) as the weighting; the tests are then made against the
+  level that a linear model can actually reach.
 - **Roles**: Test 1 = shape (whiteness), Test 2 = level (down to the noise?),
-  Test 3 = per-frequency, below the measurement uncertainty? All three together
-  justify "the model is adequate".
+  Test 3 = per frequency.

@@ -51,7 +51,10 @@ def time2nld(x, y, fs, fl, fh, df):
             Op = np.fft.fft(y[p * nrofs * 2:(p + 1) * nrofs * 2, o])
             block = Op[2 * nl - 1:2 * nh + 1]
             NSE[:, p] = block[::2]
-        Yn[:, o] = NSE.mean(axis=1)
+        # The 2-period DFT is twice as long as the 1-period DFT, so its noise
+        # has twice the variance, and half as many blocks are averaged: divide
+        # by 2 to get the noise level of the period-averaged spectrum Ys.
+        Yn[:, o] = NSE.mean(axis=1) / 2.0
     freqn = freq
 
     # initial frequency phase from the strongest of the first 4 input lines

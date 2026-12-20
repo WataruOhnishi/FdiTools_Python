@@ -32,7 +32,7 @@ from .nonparametric import (pretreat, time2frf_ml, time2frf_lpm, time2frf_h1,
 from .nonlinear import time2bla, time2bla_mimo, time2nld
 
 # Parametric estimation
-from .parametric import (lsfdi, wlsfdi, nlsfdi, mlfdi, gtlsfdi, btlsfdi, ssfdi,
+from .parametric import (lsfdi, wlsfdi, nlsfdi, mlfdi, gtlsfdi, btlsfdi,
                          frf2modal,
                          mlfdi_res, nlsfdi_res, btlsfdi_res, fdicost, qsvd)
 
@@ -44,7 +44,7 @@ from .auxiliary import (ba2theta, theta2ba, ba2hm, hm2ba, tfdata, vectorize_orde
                         f2t, t2f, dbm, phs, hfrf, cr_rao, fdicohere, fdel_fdi,
                         fcat_fdi, frfconf)
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "FrfData", "UserData",
@@ -53,7 +53,7 @@ __all__ = [
     "pretreat", "time2frf_ml", "time2frf_lpm", "time2frf_h1", "time2frf_log",
     "splinefit",
     "time2bla", "time2bla_mimo", "time2nld",
-    "lsfdi", "wlsfdi", "nlsfdi", "mlfdi", "gtlsfdi", "btlsfdi", "ssfdi",
+    "lsfdi", "wlsfdi", "nlsfdi", "mlfdi", "gtlsfdi", "btlsfdi",
     "frf2modal",
     "mlfdi_res", "nlsfdi_res", "btlsfdi_res", "fdicost", "qsvd",
     "chi2test", "costtest", "residtest",

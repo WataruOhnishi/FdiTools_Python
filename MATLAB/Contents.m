@@ -1,5 +1,5 @@
 % Frequency Domain Identification Toolbox
-% Version 3.0  15-Jun-2026
+% Version 3.1.0  20-Dec-2026
 %
 % Data Structure
 %   iodata         - iddata-compatible time-domain data container.
@@ -7,19 +7,15 @@
 %                     toIddata/fromIddata convert when it is available.
 %
 % Excitation Design
-%   multisine       - Multisine excitation generation
-%   msinl2p         - Lp-norm optimization of multisine phase
-%   schroed         - Schoeder multisine phase design
-%   randph          - Random multisine phase design
-%   lpnorm          - Lp-norm vector calculation
-%   lin2qlog        - Linear to quasi-logarithmic frequency grid
-%   orthogonal      - Transformation matrix for orthogonal multisines
-%   effval          - calculate the effective signal value
-%   swept           - Swept-Sine excitation signal generation
+%   multisine       - Multisine excitation generation (Schroeder/random
+%                     phases, crest-factor compression, full/odd/odd-odd and
+%                     quasi-logarithmic grids, orthogonal MIMO experiments)
+%   multisine2hdr   - Export a multisine to a C header file
+%   sweptsine       - Swept-Sine excitation signal generation
 %   prbs            - Pseudo-Random-Binary-Sequence signal generation
-%     
+%
 % Nonparametric Estimation
-%   pretreat        - transients, offsets and trends removal
+%   pretreat        - transients and offsets removal
 %   splinefit       - intricate drift/trend removal by b-spline fit
 %   time2frf_h1     - Classic least-squares estimation of frf (H1)
 %                     recommended for synchronized arbitrary measurements
@@ -40,7 +36,8 @@
 %                     multisine realizations; separates noise vs nonlinear
 %                     distortion levels (SISO matrix core / MIMO via iodata).
 %
-% Parametric Estimation
+% Parametric Estimation   (continuous-time models are identified in a
+%                          normalised frequency variable, see private/fdi_fnorm)
 %   lsfdi           - Linear Least Squares analytical estimator
 %                     recommended for starting values calculations.
 %   wlsfdi          - Weighted Least Squares analytical estimator
@@ -53,18 +50,17 @@
 %                     adviced for starting values calculations.
 %   btlsfdi         - Bootstrapped Total Least Squares estimator
 %                     numerical robust version of maximum-likelihood.
-%   ssfdi           - Subspace Identification for State-Space models.
 %   frf2modal       - Structured modal identification of MIMO systems from FRF
 %                     data (rank-one residues; proportional & general-viscous
 %                     damping; two-stage additive->modal, van der Hulst et
 %                     al., MSSP 2026)
 %
 % Selection-Validation
-%   chi2test        - Chi-Squares test for estimator/model set
-%                     validation using Cramer-Rao lower bound.
+%   chi2test        - Chi-Squares test of the modelling error against the
+%                     measurement uncertainty of the FRF.
 %   costtest        - Maximum-likelihood cost function test for
 %                     estimator/model set validation.
-%   residtest       - Identification Residuals for validation
+%   residtest       - Whiteness test of the identification residuals
 %
 % Calculation Auxiliary
 %   f2t             - Calculate time domain from fourrier coefficients
@@ -73,8 +69,14 @@
 %   phs             - Calculate FRF phase in degree augmented with glith removal
 %   theta2ba        - Transform parameter vector to rational polynomial
 %   ba2theta        - Transform rational polynomial to parameter vector
-%   cr_rao          - Cramer-Rao Lower Bound of parameter covariance matrix
+%   ba2hm           - Transform rational polynomials to a transfer function array
+%   hm2ba           - Transform a transfer function array to rational polynomials
+%   hfrf            - Frequency response of a transfer function array
+%   cr_rao          - Fisher information matrix (Cramer-Rao bound) of the parameters
 %   frfconf         - confidence-radius factor for a measured FRF (PS2012 2-40)
+%   fdicohere       - Coherence of a periodic measurement
+%   fcat_fdi        - Concatenate FRFs of several experiments
+%   fdel_fdi        - Delete a frequency band from an FRF
 %   bode_fdi        - Bode plot of FRF(s) with optional uncertainty (line/band)
 %
 % Author: Ir. Thomas Beauduin

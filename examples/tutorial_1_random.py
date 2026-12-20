@@ -18,7 +18,9 @@ from _plot import save_fig, show
 
 def welch_frf(u, y, fs, nperseg):
     """H1 FRF estimate and coherence (matches MATLAB tfestimate/mscohere)."""
-    f, Pyx = csd(y, u, fs=fs, window="boxcar", nperseg=nperseg, noverlap=0)
+    # scipy csd(x, y) = E{conj(X) Y}: the input must come first, otherwise the
+    # FRF is conjugated (phase sign flipped)
+    f, Pyx = csd(u, y, fs=fs, window="boxcar", nperseg=nperseg, noverlap=0)
     _, Pxx = welch(u, fs=fs, window="boxcar", nperseg=nperseg, noverlap=0)
     _, cxy = coherence(u, y, fs=fs, window="boxcar", nperseg=nperseg, noverlap=0)
     return f, Pyx / Pxx, cxy

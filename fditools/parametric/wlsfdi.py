@@ -7,7 +7,7 @@ import warnings
 
 import numpy as np
 
-from ..auxiliary.conversions import theta2ba, ba2hm, vectorize_orders
+from ..auxiliary.conversions import theta2ba, ba2hm, model_ts, fdi_fnorm, fdi_fdenorm, warn_multi_input, vectorize_orders
 from ._residuals import waxis_of
 
 
@@ -35,6 +35,8 @@ def wlsfdi(FRF, freq, FRF_W, n, M_mh, M_ml, cORd, fs=None):
     FRF = _coerce_frf(FRF, nroff, nrofh)
     FRF_W = _coerce_frf(FRF_W, nroff, nrofh).real.astype(float)
 
+    # frequency normalisation (continuous time): identify in s/ws
+    freq, wsc = fdi_fnorm(freq, cORd)
     waxis = waxis_of(freq, cORd, fs)
     if np.max(mh) > n:
         warnings.warn("numerator order is larger than denominator order")
@@ -66,5 +68,5 @@ def wlsfdi(FRF, freq, FRF_W, n, M_mh, M_ml, cORd, fs=None):
         Ajw = P_fr @ Awls
         FRF_W = FRF_W / np.abs(Ajw)[:, None]
 
-    Hwls = ba2hm(Bwls, Awls, nrofi, nrofo)
-    return Hwls, waxis
+    Hwls = ba2hm(Bwls, Awls, nrofi, nrofo, model_ts(cORd, fs))
+    return fdi_fdenorm(Hwls, wsc), waxis * wsc     # back to s

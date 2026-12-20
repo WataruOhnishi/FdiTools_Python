@@ -70,16 +70,28 @@ def orthogonal(nrofi):
     return nrofi ** (-0.5) * np.exp(1j * 2.0 * np.pi * p * q / nrofi)
 
 
-def randph(X, rng_seed):
+def randph(X, seed=None, offset=0):
     """Random phases in ``[-pi, pi]`` keeping ``abs(X)`` (port of ``randph``).
+
+    seed : ``None`` -> fixed seed *offset* (the same phases at every call);
+        an integer -> seed ``seed + offset`` (reproducible);
+        ``'shuffle'`` -> phases drawn from NumPy's global random state.
+    offset : seed offset (the input number).
 
     Uses NumPy's Mersenne-Twister; the *sequence* differs from MATLAB's ``rng``
     so designs are reproducible within Python but not bit-identical to MATLAB.
+    A private generator is used (the global state is not reseeded).
     """
     X = np.asarray(X, dtype=complex)
     ampl = np.abs(X)
-    rng = np.random.RandomState(int(rng_seed))
-    phase = (2.0 * rng.random_sample(ampl.shape) - 1.0) * np.pi
+    if isinstance(seed, str):
+        if seed.lower() != "shuffle":
+            raise ValueError("seed must be an integer, None or 'shuffle'.")
+        u = np.random.random_sample(ampl.shape)        # global state
+    else:
+        rng = np.random.RandomState(int(0 if seed is None else seed) + int(offset))
+        u = rng.random_sample(ampl.shape)
+    phase = (2.0 * u - 1.0) * np.pi
     return ampl * np.exp(1j * phase)
 
 

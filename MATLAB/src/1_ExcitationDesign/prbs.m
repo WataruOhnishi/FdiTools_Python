@@ -1,8 +1,12 @@
 function [bitseries,X,freq,nextstnum]=prbs(fs,log2N,bitno,startnum)
 %PRBS - pseudo-random binary sequence, PRBS.
-%   [bitseries,X,freq,nextstnum]=prbs(log2N,bitno,startnum,fs)
+%   [bitseries,X,freq,nextstnum]=prbs(fs,log2N,bitno,startnum)
+% fs            : clock (sampling) frequency [Hz], used for freq only
 % bitseries     : generated bit series (values +1,-1).
 %                 Column vector, length: bitno, default length: 2^log2N-1
+% X,freq        : Fourier coefficients (t2f) of the SAMPLED bit series and
+%                 their frequencies. The sinc envelope of a zero-order-hold
+%                 reconstruction is not included.
 % nextstnum     : startnum to be used if continued sequence generation
 % log2N         : bit length of the shift register (int 2<=log2N<=30)
 % bitno         : number of bits to be generated (length of bitseries)

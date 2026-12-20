@@ -84,16 +84,107 @@ def theta2ba(y, n, M_mh, M_ml):
     return Bn, An
 
 
-def ba2hm(Bn, An, nrofi, nrofo):
-    """Polynomial matrices -> ``(nrofo, nrofi)`` object array of SISO ``tf``."""
+def ba2hm(Bn, An, nrofi, nrofo, Ts=None):
+    """Polynomial matrices -> ``(nrofo, nrofi)`` object array of SISO ``tf``.
+
+    ``Ts`` : sample time [s] of a discrete-time model (coefficients in
+    descending powers of ``z``); ``None``/``0`` gives a continuous-time model.
+    """
     Bn = np.atleast_2d(np.asarray(Bn, dtype=float))
     An = np.asarray(An, dtype=float).ravel()
     Hm = np.empty((nrofo, nrofi), dtype=object)
     for h in range(nrofi * nrofo):
         i = h // nrofo
         o = h - i * nrofo
-        Hm[o, i] = control.tf(Bn[h, :], An)
+        if Ts:
+            Hm[o, i] = control.tf(Bn[h, :], An, Ts)
+        else:
+            Hm[o, i] = control.tf(Bn[h, :], An)
     return Hm
+
+
+def fdi_fnorm(freq, cORd):
+    """Frequency normalisation for the parametric estimators.
+
+    For a continuous-time model the powers of ``s = j*2*pi*f`` span many
+    decades (``s^8`` at 2 kHz is 1e33), which ruins the conditioning of the
+    normal equations (Pintelon & Schoukens 2012, Sec. 9.16 / Ch. 15).  The
+    estimators therefore work with ``s/ws``, ``ws = 2*pi*sqrt(fmin*fmax)``,
+    and :func:`fdi_fdenorm` maps the model back to ``s``.
+
+    Returns ``(freqn, ws)`` with ``freqn = freq/ws`` (so that
+    ``j*2*pi*freqn = s/ws``).  ``ws = 1`` for a discrete-time model and for a
+    grid that is already normalised (nested estimator calls are not scaled
+    twice).
+    """
+    freq = np.asarray(freq, dtype=float).ravel()
+    if cORd == "d":
+        return freq, 1.0
+    fp = np.abs(freq[freq != 0])
+    if fp.size == 0:
+        return freq, 1.0
+    ws = 2.0 * np.pi * np.sqrt(fp.min() * fp.max())
+    if abs(ws - 1.0) < 1e-9:
+        return freq, 1.0
+    return freq / ws, ws
+
+
+def fdi_fdenorm(Hm, ws):
+    """Map a model identified in ``s/ws`` back to ``s``: ``H(s) = Hn(s/ws)``.
+
+    Works on the poles, zeros and gain (as the MATLAB version) and returns the
+    same ``(nrofo, nrofi)`` array of SISO transfer functions.
+    """
+    if ws == 1.0:
+        return Hm
+    Hm = np.atleast_2d(np.asarray(Hm, dtype=object))
+    out = np.empty(Hm.shape, dtype=object)
+    for idx in np.ndindex(Hm.shape):
+        num, den = tfdata(Hm[idx])
+        num = np.trim_zeros(num, "f")
+        if num.size == 0:
+            out[idx] = control.tf([0.0], [1.0])
+            continue
+        z = np.roots(num) * ws
+        p = np.roots(den) * ws
+        k = num[0] / den[0] * ws ** (p.size - z.size)
+        b = np.real(k * np.poly(z)) if z.size else np.array([k])
+        a = np.real(np.poly(p)) if p.size else np.array([1.0])
+        out[idx] = control.tf(b, a)
+    return out
+
+
+def warn_multi_input(nrofi, name):
+    """Warn that the (input, output)-pair estimators are SISO/SIMO only."""
+    if nrofi > 1:
+        import warnings
+        warnings.warn(
+            f"{name}: with more than one input every (input,output) pair is fitted "
+            "as Y_o = G_oi*X_i, which holds only if one input is active per data "
+            "set. For simultaneous inputs use the FRF-based estimators "
+            "(wlsfdi/nlsfdi on the FRF matrix of time2frf_ml) or frf2modal.",
+            UserWarning, stacklevel=3)
+
+
+def model_ts(cORd, fs):
+    """Sample time to store in an identified model (``None`` if continuous)."""
+    return (1.0 / fs) if (cORd == "d" and fs) else None
+
+
+def eval_tf(sys, freq):
+    """Frequency response of a SISO model on *freq* [Hz].
+
+    A continuous-time model is evaluated at ``s = j*2*pi*f``, a discrete-time
+    model (``sys.dt > 0``) on the unit circle ``z = exp(j*2*pi*f*dt)``.
+    """
+    sys = control.tf(sys) if not hasattr(sys, "frequency_response") else sys
+    w = 2.0 * np.pi * np.asarray(freq, dtype=float).ravel()
+    dt = getattr(sys, "dt", 0)
+    if dt is not None and dt is not True and dt > 0:
+        pts = np.exp(1j * w * dt)
+    else:
+        pts = 1j * w
+    return np.array([complex(sys(pk)) for pk in pts])
 
 
 def hm2ba(Hm):

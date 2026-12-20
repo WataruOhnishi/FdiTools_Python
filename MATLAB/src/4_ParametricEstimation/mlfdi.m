@@ -54,6 +54,9 @@ else % FdiTools classical input
 end
 
 
+% Frequency normalisation (continuous time): identify in s/ws, see fdi_fnorm
+[freq,wsc] = fdi_fnorm(freq,cORd);
+
 nrofi = size(X,2);                      % number of inputs
 nrofo = size(Y,2);                      % number of outputs
 nrofh = nrofi*nrofo;                    % number of transfer functions
@@ -102,7 +105,7 @@ while (iter<iterno)&&(relerror>relvar)
             sqrt( sX2(:,i).*(abs(Num(:,h)).^2) ...
                 + sY2(:,o).*(abs(Den).^2) ...
                 - 2*real(cXY(:,h).*Den.*conj(Num(:,h))) );
-      E((h-1)*nroff+1:h*nroff) = Num(:,h).*X(:,i) - Den.*Y(:,h);
+      E((h-1)*nroff+1:h*nroff) = Num(:,h).*X(:,i) - Den.*Y(:,o);
       for j=2:n+1
           WW = - Y(:,o).*P(:,j)./SE((h-1)*nroff+1:h*nroff) ...
                - E((h-1)*nroff+1:h*nroff)./(SE((h-1)*nroff+1:h*nroff).^3)...
@@ -111,10 +114,12 @@ while (iter<iterno)&&(relerror>relvar)
           dA(nroff*(h-1)+1:nroff*h,j-1) = WW;
       end
       for j=1:M_mh(h)-M_ml(h)+1
-          WW =   X(:,i).*Q(:,j)./SE((h-1)*nroff+1:h*nroff) ...
+          % column of Q holding the power M_mh(h)-j+1 (Q starts at max(M_mh))
+          Qj = Q(:,max(M_mh)-M_mh(h)+j);
+          WW =   X(:,i).*Qj./SE((h-1)*nroff+1:h*nroff) ...
                - E((h-1)*nroff+1:h*nroff)./(SE((h-1)*nroff+1:h*nroff).^3)...
-                 .*(sX2(:,i).*real(Num(:,h).*conj(Q(:,j)))...
-               - real(cXY(:,h).*Den.*conj(Q(:,j))) );
+                 .*(sX2(:,i).*real(Num(:,h).*conj(Qj))...
+               - real(cXY(:,h).*Den.*conj(Qj)) );
           dB(nroff*(h-1)+1:nroff*h,j+index) = WW;
       end
       index = index + M_mh(h)-M_ml(h)+1;
@@ -146,6 +151,9 @@ while (iter<iterno)&&(relerror>relvar)
   fprintf('Iter %g: index = %g, cost = %g, rel.err = %g\n',...
            iter,iter0,cost0,relerror0)   
 end
-Hml = ba2hm(Bml,Aml,nrofi,nrofo);
+if cORd == 'd', Hml = ba2hm(Bml,Aml,nrofi,nrofo,1/fs);
+else,           Hml = ba2hm(Bml,Aml,nrofi,nrofo);
+end
+Hml = fdi_fdenorm(Hml,wsc); Hls = fdi_fdenorm(Hls,wsc);   % back to s
 
 end

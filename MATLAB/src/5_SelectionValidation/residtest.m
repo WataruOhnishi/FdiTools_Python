@@ -3,7 +3,8 @@ function [lags,corr,cb50,frac50,tag,cb95,frac95] = residtest(x,y,freq,FRF,SYS,sC
 %   [lags,corr,cb50,frac50,tag,cb95,frac95] = residtest(x,y,freq,FRF,SYS,sCR,fs)
 % x,y,freq  : Input & output time domain data
 % FRF,SYS   : FRF measurement & structured estim models
-% sCR       : Cramer-Rao lower bound of measurement
+% sCR       : per-component (real/imag) std of the measured FRF, as returned
+%             by time2frf_ml (UserData.sCR = sG/sqrt(2))
 % lags,corr : frequency lags & auto_corr matrix
 % cb50/95   : Model residual 50/95%-confindence bounds
 % frac,tag  : fraction under confidence bounds & model name
@@ -45,7 +46,8 @@ for h=1:nrofh
     i = ceil(h/nrofo); o = h-(i-1)*nrofo;
     for m = 1:nrofm
         FRFsys = squeeze(freqresp(SYS_c{m}(o,i),freq*2*pi));
-        res = (FRF(:,h)-FRFsys)./sCR(:,h).^0.5;
+        % residual normalised by the FRF std sG = sqrt(2)*sCR (unit variance)
+        res = (FRF(:,h)-FRFsys)./(sqrt(2)*sCR(:,h));
         auto_corr = local_acorr_unbiased(res).*ac_scale;
         frac50(m,h) = length(find(abs(auto_corr(select)) - ...
                               cb50(select) > 0)) / (2*nroff-2)*100;

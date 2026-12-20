@@ -20,11 +20,9 @@ def _local_response(item, fgrid):
     if isinstance(item, tuple):                 # (freq, resp)
         f, r = item
         return np.asarray(f, dtype=float).ravel(), np.asarray(r).ravel()
-    import control                              # control LTI
+    from .conversions import eval_tf            # control LTI (c- or d-time)
 
-    sys = control.tf(item) if not hasattr(item, "frequency_response") else item
-    s = 1j * 2.0 * np.pi * fgrid
-    return fgrid, np.array([complex(sys(sk)) for sk in s])
+    return fgrid, eval_tf(item, fgrid)
 
 
 def _wrap_phase(ph, pmin, pmax):
@@ -72,8 +70,10 @@ def bode_fdi(sys, unc=None, sigma=1.0, style="line", col=0, legend=None,
         pair / ``Nx2`` array, or a magnitude vector on the first FRF's grid.
     sigma : float        multiplier applied to the uncertainty (default 1)
     style : 'line' | 'band'
-        ``line`` overlays ``20*log10(sigma*unc)``; ``band`` shades
-        ``|G_ref| +/- sigma*unc`` around the owning system.
+        ``line`` overlays ``20*log10(sigma*unc)``; ``band`` shades the complex
+        confidence disk of radius ``r = sigma*unc`` around the owning system on
+        BOTH axes: magnitude ``|G| +/- r`` and phase ``+/- asin(r/|G|)`` (the
+        full ``+/-180 deg`` once the disk reaches the origin).
     col : int            column of a multi-output UserData field (default 0)
     legend : list[str]   names; an ``(N+1)``-th entry names the uncertainty
     unit, xlim, maglim, title, pmin, pmax, legendloc : plot cosmetics
@@ -133,11 +133,24 @@ def bode_fdi(sys, unc=None, sigma=1.0, style="line", col=0, legend=None,
                              label=uname if unc_named else None)
             else:
                 rf, rresp = _local_response(refsys, uf)
-                gmag = np.interp(uf, rf, np.abs(rresp))
+                gre = np.interp(uf, rf, np.real(rresp))
+                gim = np.interp(uf, rf, np.imag(rresp))
+                gmag = np.hypot(gre, gim)
+                # magnitude band: |G| +/- r
                 up = 20.0 * np.log10(gmag + um)
                 lo = 20.0 * np.log10(np.maximum(gmag - um, np.finfo(float).eps))
                 axM.fill_between(uf, lo, up, color=(0.6, 0.6, 0.6), alpha=0.25,
-                                 label=uname if unc_named else None)
+                                 linewidth=0, label=uname if unc_named else None)
+                # phase band: the same complex confidence disk (radius r = um)
+                # seen from the origin spans +/- asin(r/|G|); it covers every
+                # phase once the disk reaches the origin (r >= |G|).
+                gph = np.degrees(np.angle(gre + 1j * gim))
+                php = np.degrees(np.arcsin(np.minimum(
+                    um / np.maximum(gmag, np.finfo(float).eps), 1.0)))
+                php[um >= gmag] = 180.0
+                axP.fill_between(uf, np.maximum(gph - php, pmin),
+                                 np.minimum(gph + php, pmax),
+                                 color=(0.6, 0.6, 0.6), alpha=0.25, linewidth=0)
         else:
             raise ValueError("style must be 'line' or 'band'.")
 

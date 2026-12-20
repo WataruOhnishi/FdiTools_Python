@@ -1,4 +1,4 @@
-function cost = fdicost(Bn,An,freq,X,Y,sX2,sY2,cXY,relax)
+function cost = fdicost(Bn,An,freq,X,Y,sX2,sY2,cXY,relax,Ts)
 % FDICOST - Frequency Domain Identification Residuals (MIMO).
 %   cost = mlfdi_res(Bn,An,freq,X,Y,sX2,sY2,cXY,waxis)
 % Bml,Aml   : ML iterative calculated estimation solution
@@ -15,7 +15,12 @@ nrofi = size(X,2);                  % number of inputs
 nrofo = size(Y,2);                  % number of outputs
 nroff = length(freq);               % number of frequency lines
 nrofh = nrofi*nrofo;                % number of transfer functions
-waxis = 1i*2*pi*freq;
+freq = freq(:);
+if nargin > 9 && ~isempty(Ts) && Ts > 0
+    waxis = exp(1i*2*pi*freq*Ts);   % discrete-time model
+else
+    waxis = 1i*2*pi*freq;           % continuous-time model
+end
 
 % calculation of residual estimation cost
 EX = kron(ones(nroff,1),(n:-1:0));

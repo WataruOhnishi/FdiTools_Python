@@ -59,16 +59,38 @@ def main():
     true = np.array([complex(P0(1j * 2 * np.pi * f)) for f in freq])
     true_single = np.array([complex(P0(1j * 2 * np.pi * f)) for f in Pest_q.freq])
 
+    # Compare the single and the iterative experiment with the 95% confidence
+    # band of the FRF (Pintelon-Schoukens eq. 2-40): radius = frfconf(p, M)*sG,
+    # M = number of averaged periods of each experiment.  The band is shaded on
+    # the magnitude AND the phase; where the confidence disk reaches the origin
+    # (low S/N) the phase band covers the full +/-180 deg, i.e. the phase is
+    # not reliable there.
+    p = 0.95
+    r_single = fdi.frfconf(p, Pest_q.userdata.nrofp) * Pest_q.userdata.sG[:, 0]
+    # band radius per experiment (each experiment has its own number of periods)
+    parts = [Pest_q_del, Pest_lin, Pest_hi]
+    fr = np.concatenate([pp.freq for pp in parts])
+    rr = np.concatenate([fdi.frfconf(p, pp.userdata.nrofp) * pp.userdata.sG[:, 0]
+                         for pp in parts])
+    r_iter = np.array([rr[int(np.argmin(np.abs(fr - f)))] for f in freq])
+
+    band = f"{round(100 * p)}% bound"
+    magdB = 20 * np.log10(np.abs(np.concatenate([Pest_q.response[0, 0, :],
+                                                 Pest.response[0, 0, :]])))
+    ml_ = (np.floor(magdB.min() / 10) * 10 - 10, np.ceil(magdB.max() / 10) * 10 + 10)
+
     fig1, _ = fdi.bode_fdi(
         [(Pest_q.freq, true_single), Pest_q],
-        unc=(Pest_q.freq, Pest_q.userdata.sG[:, 0]),
-        legend=["true", "FRF", "sG"], title="Single wideband experiment")
+        unc=(Pest_q.freq, r_single), style="band", maglim=ml_,
+        legend=["true", "FRF", band],
+        title=f"Single wideband experiment (M = {Pest_q.userdata.nrofp} periods)")
     save_fig(fig1, "tutorial_2_single.png")
 
     fig2, _ = fdi.bode_fdi(
         [(freq, true), Pest],
-        unc=(freq, Pest.userdata.sG[:, 0]),
-        legend=["true", "FRF (combined)", "sG"], title="Iterative (3 experiments)")
+        unc=(freq, r_iter), style="band", maglim=ml_,
+        legend=["true", "FRF (combined)", band],
+        title="Iterative (3 experiments connected)")
     save_fig(fig2, "tutorial_2_iterative.png")
 
     # parametric fit on the combined FRF

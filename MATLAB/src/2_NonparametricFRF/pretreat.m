@@ -5,7 +5,9 @@ function [y,time] = pretreat(x,nrofs,varargin)
 % nrofs : number of samples per signal period
 % fs    : sampling frequency
 % nroft : number of transient periods
-% trend : flag for trend removal {0,1}
+% trend : flag {0,1}. 1 applies detrend(.,0) to every period, i.e. removes
+%         the period mean (constant detrend; the offset is removed for
+%         trend = 0 as well). A linear drift is NOT removed.
 % y     : transient, offset and trend removed data
 % Author: Thomas Beauduin, KULeuven, 2014
 %%%%%

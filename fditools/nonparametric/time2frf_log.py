@@ -14,7 +14,7 @@ def _window(kind, n):
     if kind == 0:
         return np.ones(n)
     if kind == 1:
-        return windows.hann(n, sym=True)
+        return windows.hann(n + 2, sym=True)[1:-1]   # MATLAB hanning(n): no zero end points
     if kind == 2:
         return windows.chebwin(n, at=100)
     if kind == 3:
@@ -68,9 +68,12 @@ def time2frf_log(x, y, fs, fl, fh, df, window=0, nrofl=0):
         Hav = np.exp(Hav / nwin) * np.exp(1j * Hi)
         Hav_col = Hav.T.flatten()
         FRF[fk, :] = Hav_col
-        XiXi = Xi @ Xi.conj().T
-        YiYi = Yi @ Yi.conj().T
+        # multiple coherence Syx*inv(Sxx)*Sxy/Syy from all k blocks
+        Xa = X[fk, :].reshape(k, m).T                 # (m, k)
+        Ya = Y[fk, :].reshape(k, l).T                 # (l, k)
+        Sxx = Xa @ Xa.conj().T
+        Syx = Ya @ Xa.conj().T
         for i in range(l):
-            hi = Hav[i, :]
-            coh[fk, i] = np.real((hi @ XiXi @ hi.conj().T) / YiYi[i, i])
+            num = np.real(Syx[i, :] @ np.linalg.solve(Sxx, Syx[i, :].conj()))
+            coh[fk, i] = num / np.real(Ya[i, :] @ Ya[i, :].conj())
     return X, Y, FRF, freq, coh

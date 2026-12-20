@@ -4,7 +4,7 @@
 
 Python port of **FdiTools**, the Frequency-Domain System Identification toolbox —
 a Python version of [WataruOhnishi/FdiTools](https://github.com/WataruOhnishi/FdiTools)
-(the MATLAB toolbox, v3.0).
+(the MATLAB toolbox, v3.1.0).
 It mirrors the MATLAB API and algorithms on top of [`numpy`](https://numpy.org/),
 [`scipy`](https://scipy.org/) and [`python-control`](https://python-control.readthedocs.io/).
 
@@ -67,8 +67,8 @@ directory (it is the Python equivalent of MATLAB's `addpath`; see
 ### 4. Check that it works
 
 ```bash
-python -c "import fditools; print(fditools.__version__)"   # -> 0.2.0
-pytest                                                     # 45 tests should pass
+python -c "import fditools; print(fditools.__version__)"   # -> 0.3.0
+pytest                                                     # 62 tests should pass
 python examples/step2_nonparametric_frf.py                 # runs an example
 ```
 
@@ -155,7 +155,7 @@ fig, _ = fdi.bode_fdi(Pest)            # displays inline
 | `1_ExcitationDesign` | `fditools.excitation` | `multisine`, `sweptsine`, `prbs`, `multisine2hdr`, phase helpers |
 | `2_NonparametricFRF` | `fditools.nonparametric` | `pretreat`, `time2frf_ml`, **`time2frf_lpm`**, `time2frf_h1`, `time2frf_log`, `splinefit` |
 | `3_NonlinearDistortions` | `fditools.nonlinear` | `time2bla`, **`time2bla_mimo`**, `time2nld` |
-| `4_ParametricEstimation` | `fditools.parametric` | `lsfdi`, `wlsfdi`, `nlsfdi`, `mlfdi`, `gtlsfdi`, `btlsfdi`, `ssfdi`, **`frf2modal`** |
+| `4_ParametricEstimation` | `fditools.parametric` | `lsfdi`, `wlsfdi`, `nlsfdi`, `mlfdi`, `gtlsfdi`, `btlsfdi`, **`frf2modal`** |
 | `5_SelectionValidation` | `fditools.validation` | `chi2test`, `costtest`, `residtest` |
 | `A_CalculationAuxiliary` | `fditools.auxiliary` | `ba2theta`, `theta2ba`, `ba2hm`, `hm2ba`, `hfrf`, `cr_rao`, **`frfconf`**, `f2t`, `t2f`, `dbm`, `phs`, `fdel_fdi`, `fcat_fdi`, `fdicohere`, `bode_fdi` |
 
@@ -176,6 +176,57 @@ All names are also re-exported at the top level, e.g. `import fditools as fdi; f
   uncertainty `line`/`band` overlays.
 * The FRF standard deviation is now `UserData.sG` (`= sqrt(2)*sCR`, was `sGhat`);
   `UserData.nrofp` (averaged periods) and `UserData.method` are also stored.
+
+### What's new in 0.3.0 — synchronised with FdiTools v3.1.0
+
+Fixes found while checking the toolbox against Pintelon & Schoukens (2012); the
+Python results agree with the fixed MATLAB toolbox to machine precision on the
+motor-bench data.  Items marked **(changes results)** change numbers.
+
+* **`gtlsfdi`, `btlsfdi`** — the column covariance is now Cholesky-factored
+  (it never was, in MATLAB and in this port), so GTLS returns the minimiser of
+  its cost; valid for discrete-time models too. **(changes results)**
+* **`chi2test`, `residtest`, `costtest`** — bound = 95 % point of χ²(2) × `sCR²`;
+  residual normalised by `sqrt(2)*sCR`; `costtest` returns the ML cost (the value
+  `mlfdi` minimises) with the interval `(M-1)/(M-2)·(F − n_θ/2) ± 2σ`. A correct
+  model now exceeds the bounds at the nominal rates. **(changes results)**
+* **`time2frf_ml`** — `cXY` is `E{N_Y conj(N_X)}` as in MATLAB (the port had the
+  conjugate, which also changed `sCR`/`sG` with correlated noise); MIMO `sG` is
+  the full complex std and includes input noise and the input–output
+  correlation; odd / odd-odd multisines return the excited lines only; `FRFn`
+  halved. **(changes results)**
+* **`time2bla`, `time2bla_mimo`, `time2nld`** — realizations are never transposed
+  silently; negative variance differences give 0; `time2bla_mimo` accepts
+  SISO/SIMO data and returns `sG_s` (distortion std of one realization); `Yn`
+  halved (was 6 dB high). **(changes results)**
+* **`multisine`** — `'odd'`/`'odd-odd'` always excite harmonics 2k+1 / 4k+1;
+  new `seed` option (integer or `'shuffle'`) for independent random-phase
+  realizations (default signal unchanged); discrete-time `Hampl` supported.
+* **Discrete-time models** — every estimator returns a model with `dt = 1/fs`
+  for `cORd='d'`; `hfrf`, `bode_fdi` and the validation tests evaluate such
+  models on the unit circle.
+* **`time2frf_lpm`** — broadband mode works with its defaults (half window
+  `order+3`); the periodic mode warns instead of failing when the window or the
+  order must be reduced. **`time2frf_h1`** — `fl`, `fh` in Hz for any `df`, MATLAB
+  `hanning` window; **`time2frf_log`** — coherence from all blocks.
+* **Frequency normalisation** in `lsfdi`, `wlsfdi`, `nlsfdi`, `mlfdi`, `gtlsfdi`,
+  `btlsfdi`: continuous-time models are identified in `s/ws`
+  (`ws = 2*pi*sqrt(fmin*fmax)`) and mapped back on the poles/zeros/gain.
+  Low-order results are unchanged; an 8th-order model up to 2 kHz, where
+  LS/WLS/NLS/ML failed before, is fitted down to the noise level.
+* **`mlfdi`** — the numerator Jacobian used the wrong power of the frequency
+  variable when a transfer function has a lower numerator order than the
+  largest one (SIMO, e.g. `mh = [2, 0]`); it now converges to the ML minimum.
+  **(changes results)**
+* **`time2frf_lpm`** (broadband) — the Nyquist line is no longer estimated or
+  used as a neighbour; all lines agree with Pintelon's reference
+  implementation `ArbLocalPolyAnal`. **(changes results)**
+* `lsfdi`, `mlfdi`, `gtlsfdi`, `btlsfdi` warn for data with more than one input
+  (they are SISO/SIMO estimators; use the FRF-based ones or `frf2modal`).
+* **`ssfdi` removed** (a work-in-progress subspace method, as in MATLAB 3.1.0).
+* **`bode_fdi`** — `style='band'` shades the confidence disk on the magnitude
+  **and** the phase (as MATLAB v3.0.1).
+* `MATLAB/` is the current FdiTools `master`.
 
 ## Repository layout
 
@@ -242,7 +293,7 @@ python examples/step2_nonparametric_frf.py      # run any example
 
 ### Step 1–5 workflow
 
-Ported from MATLAB `Step_1`–`Step_5`, running on the original motor-bench
+Ported from MATLAB `Step_1`, `Step_2` and `Step_4`–`Step_6`, running on the original motor-bench
 measurement data (`MATLAB/Examples/private/*.mat`, read directly with SciPy —
 **no MATLAB required**).
 
@@ -255,17 +306,27 @@ measurement data (`MATLAB/Examples/private/*.mat`, read directly with SciPy —
 ![Step 2 motor](docs/img/step2_frf_motor.png)
 ![Step 2 load](docs/img/step2_frf_load.png)
 
-**Step 3 — non-linear distortions** &nbsp;(`step3_nonlinear_distortions.py` ← `Step_3_NonlinearDistortions.m`): linear / even / odd / noise split (`MultisineTypeB.mat`).
+**Step 3 — non-linear distortions** &nbsp;(`step3_nonlinear_distortions.py` ← `Step_4_NonlinearDistortions.m`): linear / even / odd / noise split (`MultisineTypeB.mat`).
 
 ![Step 3](docs/img/step3_nonlinear.png)
 
-**Step 4 — parametric estimation** &nbsp;(`step4_parametric_estimation.py` ← `Step_4_ParametricEstimation.m`): SIMO deterministic (WLS/NLS) and stochastic (ML/BTLS) estimators.
+**Step 4 — parametric estimation** &nbsp;(`step4_parametric_estimation.py` ← `Step_5_ParametricEstimation.m`): SIMO deterministic (WLS/NLS) and stochastic (ML/BTLS) estimators.
 
 ![Step 4 deterministic](docs/img/step4_deterministic.png)
 ![Step 4 stochastic](docs/img/step4_stochastic.png)
 
-**Step 5 — selection & validation** &nbsp;(`step5_selection_validation.py` ← `Step_5_SelectionValidation.m`): residual-whiteness, cost-function and chi-squared tests.
+**Step 5 — selection & validation** &nbsp;(`step5_selection_validation.py` ← `Step_6_SelectionValidation.m`): residual-whiteness, cost-function and chi-squared tests.
 
+The linear model is adequate as a linear model (its error is about 19 dB below
+the FRF), but the residual is **not noise**: this bench is measured with a very
+low noise level, and the model error is 17–25 dB above the measurement
+uncertainty σ_Ĝ, so all three tests reject every model.  Part of it is smooth
+model error of the 4th-order structure; the rest is a line-to-line ripple that
+repeats in every period, consistent with the nonlinear distortions of Step 3
+(see the MATLAB gallery, [Step 6](MATLAB/docs/Examples_Steps_SISO.md), for the
+breakdown).
+
+![Step 5 summary](docs/img/step5_summary.png)
 ![Step 5 residuals](docs/img/step5_residuals.png)
 ![Step 5 cost](docs/img/step5_cost.png)
 ![Step 5 chi2](docs/img/step5_chi2.png)
@@ -290,8 +351,9 @@ and print a note.)
 
 ![Tutorial 1 qlog](docs/img/tutorial_1_qlog.png)
 
-**Tutorial 2 — iterative** &nbsp;(`tutorial_2_iterative.py`): three experiments combined with `fcat_fdi`/`fdel_fdi`.
+**Tutorial 2 — iterative** &nbsp;(`tutorial_2_iterative.py`): three experiments combined with `fcat_fdi`/`fdel_fdi`. The shaded 95 % confidence band (`frfconf` × `sG`, on magnitude and phase) shrinks above 100 Hz after the iterative design.
 
+![Tutorial 2 single](docs/img/tutorial_2_single.png)
 ![Tutorial 2 iterative](docs/img/tutorial_2_iterative.png)
 
 **Tutorial 3 — input non-linearity** &nbsp;(`tutorial_3_nonlinear_in.py`).
@@ -372,10 +434,9 @@ P0, label = benchmark_plant()   # real model if converted, else synthetic
   ported and raise `NotImplementedError`.
 * **`splinefit`** is a SciPy-backed least-squares spline fit; robustness
   iterations and derivative constraints of the original are not ported.
-* **`ssfdi`** is a direct port of the MATLAB "work in progress" function (the
-  interactive order prompt is replaced by a required `order` argument).
-* **`gtlsfdi`/`btlsfdi`** faithfully reproduce the original `try chol(A)…catch`
-  behaviour (the `catch` branch always runs) so results match MATLAB.
+* **`lsfdi` … `btlsfdi`** return `python-control` transfer functions in
+  coefficient form (MATLAB returns `zpk`); the identification itself is done
+  in the normalised frequency variable, so the conditioning is the same.
 * **Plotting** (`bode_fdi`) requires `matplotlib` and is imported lazily.
 * **`frf2modal`** proportional damping uses real mode shapes throughout (the
   correct structure for proportional damping); the general path keeps complex

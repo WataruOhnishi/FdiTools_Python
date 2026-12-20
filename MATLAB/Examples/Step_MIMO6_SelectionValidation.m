@@ -81,7 +81,7 @@ for o = 1:nrofo
         semilogx(f, mag2db(squeeze(sG(o,i,:))));
         xlim([harm.fl harm.fh]); title(sprintf('G_{%d%d}',o,i)); ylabel('[dB]');
         if o==nrofo, xlabel('Frequency [Hz]'); end
-        if o==1 && i==1, legend('|G meas|','|modeling error|','uncertainty \sigma_G','Location','northeast'); end
+        if o==1 && i==1, legend('|G meas|','|modeling error|',['\sigma_{' char(284) '}'],'Location','northeast'); end
     end
 end
 

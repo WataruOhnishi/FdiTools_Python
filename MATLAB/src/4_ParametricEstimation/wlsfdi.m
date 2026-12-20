@@ -16,6 +16,9 @@ nrofb = sum(M_mh-M_ml)+nrofh;   % number of numerator coefficients
 M_mh = M_mh'; M_ml = M_ml';     % vectorize numerator sizes
 M_mh = M_mh(:); M_ml = M_ml(:);
 
+% Frequency normalisation (continuous time): identify in s/ws, see fdi_fnorm
+[freq,wsc] = fdi_fnorm(freq,cORd);
+
 % Calculation of frequency axis
 if     (cORd == 'c'),   waxis = 1i*2*pi*freq;
 elseif (cORd == 'd'),   waxis = exp(1i*2*pi*freq/fs);
@@ -62,6 +65,9 @@ for i=1:2
     Ajw = P_fr*Awls';
     FRF_W = FRF_W./kron(ones(1,nrofh),abs(Ajw));
 end
-Hwls = ba2hm(Bwls,Awls,nrofi,nrofo);
+if cORd == 'd', Hwls = ba2hm(Bwls,Awls,nrofi,nrofo,1/fs);
+else,           Hwls = ba2hm(Bwls,Awls,nrofi,nrofo);
+end
+Hwls = fdi_fdenorm(Hwls,wsc); waxis = waxis*wsc;   % back to s
 
 end

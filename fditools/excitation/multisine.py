@@ -17,7 +17,7 @@ import control
 
 from ..frfdata import FrfData
 from ..auxiliary.misc import f2t
-from ..auxiliary.conversions import tfdata
+from ..auxiliary.conversions import tfdata, eval_tf
 from ._helpers import lin2qlog, randph, schroed, msinl2p, effval, lpnorm
 
 
@@ -58,7 +58,14 @@ def multisine(harm, Hampl, options):
         non-parametric :class:`FrfData` weighting.
     options : dict | namespace
         ``itp`` ('s'/'r'), ``ctp`` ('c'/'n'), ``gtp`` ('l'/'q'),
-        ``dtp`` ('f'/'o'/'O').
+        ``dtp`` ('f'/'o'/'O'; odd = harmonics 2k+1, odd-odd = harmonics 4k+1
+        of ``df``, whatever ``fl`` is).
+        ``seed`` (optional, random phases ``itp='r'``): omitted -> fixed seed,
+        the same phases at every call (input ``i`` uses seed ``i``); an integer
+        ``s`` -> input ``i`` uses seed ``s+i`` (reproducible); ``'shuffle'`` ->
+        new phases at every call, drawn from NumPy's global random state
+        (control it with ``np.random.seed``).  Use ``'shuffle'`` or different
+        integers for the independent realizations of a BLA measurement.
 
     Returns
     -------
@@ -83,21 +90,22 @@ def multisine(harm, Hampl, options):
     # ----- excited harmonics (1-based line numbers) -----------------------
     if options.dtp in ("f", "full"):
         ex = np.arange(nl, nh + 1, 1)
-    elif options.dtp in ("o", "odd"):
-        ex = np.arange(nl, nh + 1, 2)
-    elif options.dtp in ("O", "odd-odd"):
-        ex = np.arange(nl, nh + 1, 4)
+    elif options.dtp in ("o", "odd"):               # harmonics 2k+1
+        ex = np.arange(nl + nl % 2, nh + 1, 2)
+    elif options.dtp in ("O", "odd-odd"):           # harmonics 4k+1
+        ex = np.arange(nl + (2 - nl) % 4, nh + 1, 4)
     else:
         raise ValueError(f"unknown dtp={options.dtp!r}")
+    # (ex holds 1-based line numbers here: line k+1 is harmonic k of df)
 
-    idx = np.where(ex <= nl)[0]
-    start = int(np.max(idx)) if idx.size else 0
     if options.gtp in ("l", "lin"):
-        ex = ex[start:]
+        pass
     elif options.gtp in ("q", "qlog"):
-        ex, _ = lin2qlog(ex[start:], harm.fr)
+        ex, _ = lin2qlog(ex, harm.fr)
     else:
         raise ValueError(f"unknown gtp={options.gtp!r}")
+
+    seed = getattr(options, "seed", None)
 
     ex0 = ex - 1  # 0-based indices into per-line arrays
 
@@ -119,13 +127,23 @@ def multisine(harm, Hampl, options):
                     mag_full[kf] = resp[np.argmax(m)]
             Mag = mag_full
         else:
-            Bn, An = tfdata(control.tf(channels[i]))
-            Mag = np.abs(np.polyval(Bn, w) / np.polyval(An, w))
+            Hi = control.tf(channels[i])
+            if Hi.dt is not None and Hi.dt is not True and Hi.dt > 0:
+                # discrete-time amplitude filter: evaluate on the unit circle
+                Mag = np.abs(eval_tf(Hi, grid[:nh]))
+            else:
+                Bn, An = tfdata(Hi)
+                Mag = np.abs(np.polyval(Bn, w) / np.polyval(An, w))
         Xspec[ex0] = Mag[ex0]
 
+        Xr = None
         for j in range(nrofi):
             if options.itp in ("r", "random"):
-                Xj = randph(Xspec, i)          # seed i (== MATLAB i-1, 0-based)
+                # the same phases for every experiment j of input i, so that
+                # the experiments stay orthogonal
+                if Xr is None:
+                    Xr = randph(Xspec, seed, i)
+                Xj = Xr
             elif options.itp in ("s", "schroed"):
                 Xj = schroed(Xspec)
             else:

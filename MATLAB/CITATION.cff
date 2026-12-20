@@ -6,8 +6,8 @@ abstract: >-
   design, non-parametric FRF (ML / Local Polynomial Method), MIMO FRF, nonlinear
   distortion analysis (BLA), and parametric identification.
 type: software
-version: "3.0"
-date-released: "2026-06-15"
+version: "3.1.0"
+date-released: "2026-12-20"
 license: MIT
 authors:
   - family-names: Ohnishi

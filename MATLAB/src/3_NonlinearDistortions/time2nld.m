@@ -49,11 +49,14 @@ for o=1:nrofo
         NSE(index,:,o) = OUT(f,:,o);
         index = index + 1;
     end
-    Yn(:,o) = mean(NSE(:,:,o),2);
+    % The 2-period DFT is twice as long as the 1-period DFT, so its noise
+    % has twice the variance, and half as many blocks are averaged: divide
+    % by 2 to get the noise level of the period-averaged spectrum Ys.
+    Yn(:,o) = mean(NSE(:,:,o),2)/2;
 end
 
 % Extraction of non-linear contributions
-[~,s] = max(Xs(1:4,1));
+[~,s] = max(abs(Xs(1:4,1)));
 switch s                                            % set initial freq 
     case 1, even = 1; odd = 2;                           
     case 2, even =-1; odd = 2;
@@ -62,25 +65,11 @@ switch s                                            % set initial freq
 end
 
 freqn = freq;                                       % underlying noise
-freql=zeros(nroff/4,1); Yl=zeros(nroff/4,nrofo);    % lin contribution
-freqe=zeros(nroff/2,1); Ye=zeros(nroff/2,nrofo);    % even contribution
-freqo=zeros(nroff/4,1); Yo=zeros(nroff/4,nrofo);    % odd contribution
-for o=1:nrofo
-    index = 1;
-    for f=s:4:nroff 
-        freql(index) = freq(f); Yl(index,o) = Ys(f,o);
-        index = index + 1;
-    end
-    index = 1;
-    for f=s+even:2:nroff
-        freqe(index) = freq(f); Ye(index,o) = Ys(f,o);
-        index = index + 1;
-    end
-    index = 1;
-    for f=s+odd:4:nroff
-        freqo(index) = freq(f); Yo(index,o) = Ys(f,o);
-        index = index + 1;
-    end
-end
+il = (s:4:nroff)';                                  % lin contribution
+ie = (s+even:2:nroff)';                             % even contribution
+io = (s+odd:4:nroff)';                              % odd contribution
+freql = freq(il); Yl = Ys(il,:);
+freqe = freq(ie); Ye = Ys(ie,:);
+freqo = freq(io); Yo = Ys(io,:);
 
 end

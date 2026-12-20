@@ -29,31 +29,35 @@ def _as2d(a):
 
 
 def _cov_offdiag(a, b):
-    """MATLAB ``cov(a,b)`` (1,2) element for complex vectors (ddof=1)."""
+    """MATLAB ``cov(a,b)`` (1,2) element for complex vectors (ddof=1).
+
+    MATLAB conjugates the *first* argument: ``sum(conj(a-ma).*(b-mb))/(N-1)``,
+    so ``_cov_offdiag(X, Y)`` is ``E{N_Y conj(N_X)}`` - the convention that
+    ``mlfdi``/``btlsfdi``/``cr_rao`` assume for ``cXY``.
+    """
     a = a - a.mean()
     b = b - b.mean()
-    return np.sum(a * np.conj(b)) / (a.size - 1)
+    return np.sum(np.conj(a) * b) / (a.size - 1)
 
 
 def _avgspec(d, nrofs, ex):
     """Period-averaged DFT of each column of *d* at bins *ex*.
 
-    Returns ``(S, V)``: mean spectrum and per-component variance of the mean.
+    Returns ``(S, Sp)``: mean spectrum ``(nl, nc)`` and the per-period spectra
+    ``(nl, nc, M)``.
     """
     d = np.asarray(d, dtype=float)
     M = d.shape[0] // nrofs
     nc = d.shape[1]
     nl = ex.size
     S = np.zeros((nl, nc), dtype=complex)
-    V = np.zeros((nl, nc))
+    Sp = np.zeros((nl, nc, M), dtype=complex)
     for c in range(nc):
         Pp = np.column_stack([np.fft.fft(d[p * nrofs:(p + 1) * nrofs, c])
                               for p in range(M)])
-        Sp = Pp[ex, :]
-        S[:, c] = Sp.mean(axis=1)
-        if M > 1:
-            V[:, c] = np.var(Sp, axis=1, ddof=1) / 2.0 / M
-    return S, V
+        Sp[:, c, :] = Pp[ex, :]
+        S[:, c] = Pp[ex, :].mean(axis=1)
+    return S, Sp
 
 
 def _time2frf_ml_mimo(x, y, ms, df):
@@ -74,22 +78,33 @@ def _time2frf_ml_mimo(x, y, ms, df):
 
     Uall = np.zeros((nl, nu, ne), dtype=complex)
     Yall = np.zeros((nl, ny, ne), dtype=complex)
-    sYa = np.zeros((nl, ny, ne))
+    Uper, Yper = [], []                               # per-period spectra
     for e in range(ne):
-        Uall[:, :, e], _ = _avgspec(x[:, :, e], nrofs, ex)
-        Yall[:, :, e], sYa[:, :, e] = _avgspec(y[:, :, e], nrofs, ex)
+        Uall[:, :, e], Up = _avgspec(x[:, :, e], nrofs, ex)
+        Yall[:, :, e], Yp = _avgspec(y[:, :, e], nrofs, ex)
+        Uper.append(Up)
+        Yper.append(Yp)
 
     G = np.zeros((ny, nu, nl), dtype=complex)
     sG = np.zeros((ny, nu, nl))
     if ne >= nu:
+        # FRF std (PS2012 eq. 2-77): G - G0 = (N_Y - G0 N_U) W with W = pinv(U),
+        # so the input noise and the input-output correlation count as well.
+        # The variance of the mean of the equation error r = Y - G U is taken
+        # from its scatter over the periods of each experiment:
+        #   sigma_G(o,i)^2 = sum_e sigma_r(o,e)^2 |W(e,i)|^2   (full complex var.)
         for f in range(nl):
             Um = Uall[f, :, :]                       # nu x ne
             Ym = Yall[f, :, :]                        # ny x ne
             Wm = np.linalg.pinv(Um)                   # ne x nu
             G[:, :, f] = Ym @ Wm
-            sy = sYa[f, :, :]                         # ny x ne
+            sr = np.zeros((ny, ne))                   # var of the mean of r
+            if M > 1:
+                for e in range(ne):
+                    rp = Yper[e][f, :, :] - G[:, :, f] @ Uper[e][f, :, :]
+                    sr[:, e] = np.var(rp, axis=1, ddof=1) / M
             for i in range(nu):
-                sG[:, i, f] = np.sqrt(sy @ np.abs(Wm[:, i]) ** 2)
+                sG[:, i, f] = np.sqrt(sr @ np.abs(Wm[:, i]) ** 2)
         method = "orthogonal"
     else:
         Gsp = np.full((ny, nu, nl), np.nan, dtype=complex)
@@ -99,7 +114,11 @@ def _time2frf_ml_mimo(x, y, ms, df):
             uvec = Uall[f, :, 0]
             ia = int(np.argmax(np.abs(uvec)))
             Gsp[:, ia, f] = Yall[f, :, 0] / uvec[ia]
-            Ssp[:, ia, f] = np.sqrt(sYa[f, :, 0]) / np.abs(uvec[ia])
+            if M > 1:                                 # equation error r = Y - G U
+                rp = Yper[0][f, :, :] - np.outer(Gsp[:, ia, f], Uper[0][f, ia, :])
+                Ssp[:, ia, f] = np.sqrt(np.var(rp, axis=1, ddof=1) / M) / np.abs(uvec[ia])
+            else:
+                Ssp[:, ia, f] = 0.0
             own[ia].append(f)
         for i in range(nu):
             fi = np.array(own[i], dtype=int)
@@ -191,7 +210,9 @@ def time2frf_ml(x, y, ms=None, *, fs=None, fl=None, fh=None, df=None,
             Op = np.fft.fft(y[p * nrofs * 2:(p + 1) * nrofs * 2, o])
             block = Op[2 * nl - 1:2 * nh + 1]    # length 2*nroff
             NSE[:, p] = block[::2]               # uneven (in-between) lines
-        Yn[:, o] = NSE.mean(axis=1)
+        # 2-period DFT: twice the noise variance, half the number of blocks ->
+        # divide by 2 to get the noise level of the period-averaged spectrum.
+        Yn[:, o] = NSE.mean(axis=1) / 2.0
     with np.errstate(divide="ignore", invalid="ignore"):
         for i in range(nrofi):
             for o in range(nrofo):
@@ -200,11 +221,16 @@ def time2frf_ml(x, y, ms=None, *, fs=None, fl=None, fh=None, df=None,
     if not structured:
         return Xs, Ys, FRFs, FRFn, freq, sX2, sY2, cXY, sCR
 
-    # ----- structured output: keep only excited (e.g. qlog) lines ---------
-    if ms.options.gtp in ("q", "qlog"):
-        freq_ex = ms.freq[np.asarray(ms.ex, dtype=int)]
-        sel = np.array([int(np.argmin(np.abs(freq - fe))) for fe in freq_ex])
-        freq = freq_ex
+    # ----- structured output: keep only the excited lines (qlog, odd and
+    # odd-odd grids): at a non-excited line Ybar/Xbar is a ratio of noise
+    ex = getattr(ms, "ex", None)
+    if ex is not None and np.size(ex):
+        sel = np.asarray(ex, dtype=int).ravel() - nl   # ms.ex: 0-based harmonics
+        sel = sel[(sel >= 0) & (sel < nroff)]
+    else:
+        sel = np.arange(nroff)
+    if sel.size < nroff:
+        freq = freq[sel]
         Xs, Ys = Xs[sel], Ys[sel]
         FRFs, FRFn = FRFs[sel], FRFn[sel]
         sX2, sY2, cXY = sX2[sel], sY2[sel], cXY[sel]

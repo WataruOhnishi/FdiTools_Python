@@ -108,7 +108,9 @@ for o=1:nrofo
         NSE(index,:,o) = OUT(f,:,o);
         index = index + 1;
     end
-    Yn(:,o) = mean(NSE(:,:,o),2);
+    % 2-period DFT: twice the noise variance, half the number of blocks ->
+    % divide by 2 to get the noise level of the period-averaged spectrum.
+    Yn(:,o) = mean(NSE(:,:,o),2)/2;
 end
 for i=1:nrofi
     for o=1:nrofo
@@ -117,10 +119,17 @@ for i=1:nrofi
 end
 
 if length(varargin) < 5 % structured i/o
-    % delete data for qlog excitation
-    if any(strcmp(ms.options.gtp,{'q','qlog'}))
-        excond = ms.ex-(ms.ex(1)-1); freq = ms.freq(ms.ex);
-        Xs = Xs(excond); Ys = Ys(excond,:); FRFs = FRFs(excond,:); FRFn = FRFn(excond,:);
+    % keep the excited lines only (qlog, odd and odd-odd grids): at a
+    % non-excited line Ybar/Xbar is a ratio of noise
+    if isfield(ms,'ex') && ~isempty(ms.ex)
+        excond = ms.ex(:) - nl;             % ms.ex: 1-based bins, nl: first harmonic
+        excond = excond(excond >= 1 & excond <= nroff);
+    else                                    % multisine struct without .ex
+        excond = (1:nroff)';
+    end
+    if numel(excond) < nroff
+        freq = freq(excond);
+        Xs = Xs(excond,:); Ys = Ys(excond,:); FRFs = FRFs(excond,:); FRFn = FRFn(excond,:);
         sX2 = sX2(excond,:); sY2 = sY2(excond,:); cXY = cXY(excond,:); sCR = sCR(excond,:);
         sG = sG(excond,:);
     end
@@ -148,6 +157,7 @@ if length(varargin) < 5 % structured i/o
     Pest.UserData.cXY = cXY;
     Pest.UserData.sCR = sCR;
     Pest.UserData.sG = sG;       % FRF standard deviation, PS2012 eq.(2-38)
+    Pest.UserData.sGhat = sG;    % deprecated alias of sG (v2.1.1 backward compat)
     Pest.UserData.nrofp = nrofp;
     Pest.UserData.ms = ms;
     

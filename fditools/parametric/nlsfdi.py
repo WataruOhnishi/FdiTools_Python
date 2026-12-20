@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..frfdata import FrfData
-from ..auxiliary.conversions import theta2ba, ba2theta, ba2hm, hm2ba, vectorize_orders
+from ..auxiliary.conversions import theta2ba, ba2theta, ba2hm, model_ts, fdi_fnorm, fdi_fdenorm, warn_multi_input, hm2ba, vectorize_orders
 from .wlsfdi import wlsfdi
 from ._residuals import nlsfdi_res
 
@@ -47,6 +47,8 @@ def nlsfdi(*args, verbose=False):
     FRF = _coerce(FRF, nroff, nrofh, complex)
     FRF_W = _coerce(FRF_W, nroff, nrofh, float)
 
+    # frequency normalisation (continuous time): identify in s/ws
+    freq, wsc = fdi_fnorm(freq, cORd)
     Hwls, waxis = wlsfdi(FRF, freq, FRF_W, n, M_mh, M_ml, cORd, fs)
 
     relax = 0.0 if GN == 1 else 0.01
@@ -118,5 +120,5 @@ def nlsfdi(*args, verbose=False):
         if verbose:
             print(f"Iter {it}: cost = {cost0:g}, err = {relerror0:g}, r = {relax:g}")
 
-    Hnls = ba2hm(Bn, An, nrofi, nrofo)
-    return Hnls, Hwls
+    Hnls = ba2hm(Bn, An, nrofi, nrofo, model_ts(cORd, fs))
+    return fdi_fdenorm(Hnls, wsc), fdi_fdenorm(Hwls, wsc)   # back to s

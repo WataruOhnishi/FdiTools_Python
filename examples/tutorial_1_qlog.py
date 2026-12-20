@@ -57,7 +57,7 @@ def main():
         [(freq, true), Pest,
          fdi.FrfData(fdi.hfrf(SYS["btls"], freq), freq)],
         unc=(freq, Pest.userdata.sG[:, 0]),
-        legend=["true", "FRF", "BTLS", "sG"],
+        legend=["true", "FRF", "BTLS", r"$\sigma_{\hat{G}}$"],
         title=f"Tutorial 1 qlog ({label})")
     save_fig(fig, "tutorial_1_qlog.png")
     show()

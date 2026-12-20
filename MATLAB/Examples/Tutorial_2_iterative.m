@@ -74,7 +74,7 @@ x = dat.InputData; y = dat.OutputData;
 time = (0:size(x,1)-1)'*dat.Ts;
 
 Pest = time2frf_ml(dat);
-bode_fdi({P0,Pest}, 'unc', 'sG', 'legend', {'true','estimated frd','sG'});
+bode_fdi({P0,Pest}, 'unc', 'sG', 'legend', {'true','estimated frd',['\sigma_{' char(284) '}']});
 
 disp('----------------------------------------')
 disp('First experiment with wideband excitation')
@@ -154,7 +154,7 @@ subplot(212), plot(time(r0),y(rn,:))
 
 Pest = time2frf_ml(dat);
 bode_fdi({P0,Pest(1,1)},[Pest.freq,Pest.UserData.FRFn(:,1)], ...
-    'legend',{'true','estimated frd','noise'});
+    'legend',{'true','estimated frd','FRFn'});
 Pest_lin_100_300 = Pest;
 
 disp('----------------------------------------')
@@ -231,7 +231,7 @@ subplot(212), plot(time(r0),y(rn,:))
 
 Pest = time2frf_ml(dat);
 bode_fdi({P0,Pest(1,1)},[Pest.freq,Pest.UserData.FRFn(:,1)], ...
-    'legend',{'true','estimated frd','noise'});
+    'legend',{'true','estimated frd','FRFn'});
 Pest_qlog_301_1000 = Pest;
 
 disp('----------------------------------------')
@@ -240,12 +240,35 @@ disp('----------------------------------------')
 
 pause
 %% Connect all experiment
-bode_fdi({P0,Pest_qlog(1,1)},[Pest_qlog.freq,Pest_qlog.UserData.sG(:,1)], ...
-    'legend',{'true','estimated frd','noise'}, 'title','Single experiment');
-
+% Compare the single and the iterative experiment with the 95% confidence
+% band of the FRF (Pintelon-Schoukens eq. 2-40): radius = frfconf(p,M)*sG,
+% M = number of averaged periods of each experiment. The band is shaded on
+% the magnitude AND the phase; where the confidence disk reaches the origin
+% (low S/N) the phase band covers the full +/-180 deg, i.e. the phase is not
+% reliable there.
+p = 0.95;
 Pest = fcat_fdi(Pest_qlog_del,Pest_lin_100_300,Pest_qlog_301_1000);
-bode_fdi({P0,Pest(1,1)},[Pest.freq,Pest.UserData.sG(:,1)], ...
-    'legend',{'true','estimated frd','noise'}, 'title','Iterative experiment');
+
+% band radius per experiment (each experiment has its own number of periods)
+r_qlog = frfconf(p,Pest_qlog.UserData.nrofp)*Pest_qlog.UserData.sG(:,1);
+parts = {Pest_qlog_del, Pest_lin_100_300, Pest_qlog_301_1000};
+fr = []; rr = [];
+for k = 1:numel(parts)
+    fr = [fr; parts{k}.freq]; %#ok<AGROW>
+    rr = [rr; frfconf(p,parts{k}.UserData.nrofp)*parts{k}.UserData.sG(:,1)]; %#ok<AGROW>
+end
+[~,ia] = ismember(Pest.freq, fr);
+r_iter = rr(ia);
+
+bandName = sprintf('%d%% bound',round(100*p));
+magdB = 20*log10(abs([squeeze(Pest_qlog.resp(1,1,:)); squeeze(Pest.resp(1,1,:))]));
+ml = [floor(min(magdB)/10)*10-10, ceil(max(magdB)/10)*10+10];   % same axis for both
+bode_fdi({P0,Pest_qlog(1,1)},[Pest_qlog.freq,r_qlog], 'style','band', ...
+    'legend',{'true','estimated frd',bandName}, 'maglim',ml, ...
+    'title',sprintf('Single experiment (M = %d periods)',Pest_qlog.UserData.nrofp));
+bode_fdi({P0,Pest(1,1)},[Pest.freq,r_iter], 'style','band', ...
+    'legend',{'true','estimated frd',bandName}, 'maglim',ml, ...
+    'title','Iterative experiment (3 experiments connected)');
 
 EstErr_original = 1-P0/Pest_qlog;
 EstErr_after = 1-P0/Pest;
@@ -288,11 +311,11 @@ bode_fdi({P0,Pest(1,1),SYS.wls,SYS.nls,SYS.ls},[Pest.freq,Pest.UserData.FRFn(:,1
     'legend',{'TRUE','FRF','WLS','NLS','LS','FRFn'});
 
 bode_fdi({P0,Pest(1,1),SYS.ml,SYS.btls,SYS.gtls},[Pest.freq,Pest.UserData.sG(:,1)], ...
-    'legend',{'TRUE','FRF','MLE','BTLS','GTLS','sG'});
+    'legend',{'TRUE','FRF','MLE','BTLS','GTLS',['\sigma_{' char(284) '}']});
 
 % best estimator
 bode_fdi({P0,Pest(1,1),SYS.btls},[Pest.freq,Pest.UserData.sG(:,1)], ...
-    'legend',{'TRUE','FRF','BTLS','sG'});
+    'legend',{'TRUE','FRF','BTLS',['\sigma_{' char(284) '}']});
 
 disp('----------------------------------------')
 disp('Parametric estimation')

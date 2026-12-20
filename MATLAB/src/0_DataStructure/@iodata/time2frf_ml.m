@@ -57,31 +57,42 @@ ex    = ms.ex(:);                       % excited bins (1-based into 1..nrofs/2)
 freq  = (ex-1)*fs/nrofs;
 nl    = numel(ex);
 
-% period-averaged spectra at the excited lines, per experiment, with the
-% per-component variance of the output mean spectrum (for the FRF uncertainty)
+% period-averaged spectra at the excited lines, per experiment; the
+% per-period spectra are kept for the FRF uncertainty
 M    = floor(size(getexp(dat,1).OutputData,1)/nrofs);   % periods per experiment
 Uall = zeros(nl, nu, ne);
 Yall = zeros(nl, ny, ne);
-sYa  = zeros(nl, ny, ne);
+Uper = cell(ne,1);  Yper = cell(ne,1);          % nl x nc x M per experiment
 for e = 1:ne
     ed = getexp(dat, e);
-    Uall(:,:,e)            = avgspec(ed.InputData,  nrofs, ex);
-    [Yall(:,:,e), sYa(:,:,e)] = avgspec(ed.OutputData, nrofs, ex);
+    [Uall(:,:,e), Uper{e}] = avgspec(ed.InputData,  nrofs, ex);
+    [Yall(:,:,e), Yper{e}] = avgspec(ed.OutputData, nrofs, ex);
 end
 
 G  = zeros(ny, nu, nl);
 sG = zeros(ny, nu, nl);                          % std of each FRF entry
 if ne >= nu
     % multiple experiments: solve G(:,:,f) = Y/U at each frequency.
-    % FRF std by propagating the output noise through W = pinv(U):
-    %   sigma_G(o,i)^2 = sum_e sigma_Y(o,e)^2 |W(e,i)|^2
+    % FRF std (PS2012 eq. 2-77): G - G0 = (N_Y - G0 N_U) W with W = pinv(U),
+    % so the input noise and the input-output correlation count as well.
+    % The variance of the mean of the equation error  r = Y - G U  is taken
+    % from its scatter over the periods of each experiment:
+    %   sigma_G(o,i)^2 = sum_e sigma_r(o,e)^2 |W(e,i)|^2   (full complex var.)
     for f = 1:nl
         Um = reshape(Uall(f,:,:), [nu, ne]);
         Ym = reshape(Yall(f,:,:), [ny, ne]);
         G(:,:,f) = Ym / Um;
         Wm = pinv(Um);                           % ne x nu
-        sy = reshape(sYa(f,:,:), [ny, ne]);      % ny x ne
-        for i = 1:nu, sG(:,i,f) = sqrt(sy*abs(Wm(:,i)).^2); end
+        sr = zeros(ny, ne);                      % var of the mean of r
+        for e = 1:ne
+            Me = size(Yper{e},3);
+            if Me > 1
+                rp = reshape(Yper{e}(f,:,:),[ny,Me]) ...
+                     - G(:,:,f)*reshape(Uper{e}(f,:,:),[nu,Me]);
+                sr(:,e) = var(rp,0,2)/Me;
+            end
+        end
+        for i = 1:nu, sG(:,i,f) = sqrt(sr*abs(Wm(:,i)).^2); end
     end
     method = 'orthogonal';
 else
@@ -93,7 +104,14 @@ else
         uvec = reshape(Uall(f,:,1), [nu, 1]);
         [~, ia] = max(abs(uvec));
         Gsp(:,ia,f) = reshape(Yall(f,:,1), [ny, 1]) / uvec(ia);
-        Ssp(:,ia,f) = sqrt(reshape(sYa(f,:,1), [ny, 1])) / abs(uvec(ia));
+        Me = size(Yper{1},3);                    % equation error r = Y - G U
+        if Me > 1
+            rp = reshape(Yper{1}(f,:,:),[ny,Me]) ...
+                 - Gsp(:,ia,f)*reshape(Uper{1}(f,ia,:),[1,Me]);
+            Ssp(:,ia,f) = sqrt(var(rp,0,2)/Me) / abs(uvec(ia));
+        else
+            Ssp(:,ia,f) = 0;
+        end
         own{ia}(end+1) = f;
     end
     for i = 1:nu
@@ -110,21 +128,21 @@ Pest = frd(G, freq, 'FrequencyUnit', 'Hz');
 Pest.UserData.ms     = ms;
 Pest.UserData.method = method;
 Pest.UserData.sG     = sG;          % FRF standard deviation (ny x nu x nl)
+Pest.UserData.sGhat  = sG;          % deprecated alias of sG (v2.1.1 backward compat)
 Pest.UserData.nrofp  = M;           % periods per experiment (for FRFCONF)
 end
 
 % ===== local helper =========================================================
-function [S, V] = avgspec(d, nrofs, ex)
+function [S, Sp] = avgspec(d, nrofs, ex)
 % Period-averaged DFT of each column of d, sampled at the bins ex.
-% S : mean spectrum ; V : per-component variance of the mean (across periods).
+% S : mean spectrum (ne x nc) ; Sp : per-period spectra (ne x nc x M).
 M  = floor(size(d,1)/nrofs);
 nc = size(d,2);  ne = numel(ex);
-S  = zeros(ne,nc);  V = zeros(ne,nc);
+S  = zeros(ne,nc);  Sp = zeros(ne,nc,M);
 for c = 1:nc
     P = zeros(nrofs, M);
     for p = 1:M, P(:,p) = fft(d((p-1)*nrofs + (1:nrofs), c)); end
-    Sp = P(ex,:);                       % ne x M  per-period spectra at the lines
-    S(:,c) = mean(Sp,2);
-    if M > 1, V(:,c) = var(Sp,0,2)/2/M; end   % var of the mean, per component
+    Sp(:,c,:) = reshape(P(ex,:),[ne,1,M]);
+    S(:,c) = mean(P(ex,:),2);
 end
 end

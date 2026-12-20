@@ -22,7 +22,10 @@ function bla = time2bla(dat, M)
 %   .freq     frequency [Hz]
 %   .sG_total total std of the BLA  (noise + nonlinear distortions)
 %   .sG_noise noise-only std of the BLA
-%   .sG_nl    stochastic nonlinear distortion std  = sqrt(max(tot^2-noise^2,0))
+%   .sG_nl    stochastic nonlinear distortion std ON THE BLA (the mean over
+%             the M realizations) = sqrt(max(tot^2-noise^2,0))
+%   .sG_s     std of the stochastic nonlinear distortions of ONE realization
+%             = sqrt(M)*sG_nl  (same quantity as Gbla(4,:) of the matrix TIME2BLA)
 %   .M, .nrofp
 %
 % See also IODATA, TIME2FRF_ML, TIME2NLD.
@@ -45,8 +48,12 @@ ms = dat.UserData.ms;  if iscell(ms), ms = ms{1}; end
 Gall = [];  Vn = [];  freq = [];  nrofp = NaN;
 for m = 1:M
     idx  = (m-1)*nexp_per + (1:nexp_per);
-    subY = dat.OutputData(idx);
-    subU = dat.InputData(idx);
+    if iscell(dat.OutputData)
+        subY = dat.OutputData(idx);  subU = dat.InputData(idx);
+        if numel(idx) == 1, subY = subY{1}; subU = subU{1}; end   % SISO/SIMO
+    else                                    % single experiment (M = 1)
+        subY = dat.OutputData;  subU = dat.InputData;
+    end
     sub  = iodata(subY, subU, dat.Ts, 'Period', dat.Period(1), ...
                   'UserData', struct('ms', ms));
     Pm = time2frf_ml(sub);
@@ -58,7 +65,11 @@ for m = 1:M
         nrofp = Pm.UserData.nrofp;
     end
     Gall(:,:,:,m) = Pm.ResponseData;
-    Vn(:,:,:,m)   = Pm.UserData.sG.^2;          % per-realization noise variance
+    sGm = Pm.UserData.sG;
+    if ismatrix(sGm) && nu == 1             % SISO/SIMO core: (n_freq x n_out)
+        sGm = reshape(sGm.', [ny, 1, nl]);
+    end
+    Vn(:,:,:,m)   = sGm.^2;                 % per-realization noise variance
 end
 
 % --- combine: BLA and its variance decomposition ---------------------------
@@ -72,6 +83,7 @@ bla.freq     = freq;
 bla.sG_total = sqrt(Vtot);
 bla.sG_noise = sqrt(Vnoise);
 bla.sG_nl    = sqrt(Vnl);
+bla.sG_s     = sqrt(M*Vnl);
 bla.M        = M;
 bla.nrofp    = nrofp;
 bla.G.UserData.sG     = bla.sG_total;            % total std (for bode_fdi/frfconf)

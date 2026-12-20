@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import numpy as np
-import control
 
-from ..auxiliary.conversions import tfdata
+from ..auxiliary.conversions import tfdata, eval_tf
 
 
 def models_list(SYS):
@@ -17,9 +16,7 @@ def models_list(SYS):
 
 def eval_channel(Hm, o, i, freq):
     """Evaluate channel ``(o, i)`` of a transfer-function array on *freq* (Hz)."""
-    sys = control.tf(Hm[o, i])
-    s = 1j * 2.0 * np.pi * np.asarray(freq, dtype=float).ravel()
-    return np.array([complex(sys(sk)) for sk in s])
+    return eval_tf(Hm[o, i], freq)
 
 
 def denom_order(Hm):

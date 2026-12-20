@@ -107,10 +107,17 @@ def btlsfdi_res(Bn, An, freq, X, Y, sX2, sY2, cXY, relax, waxis):
     return np.sum(E / SEr2) / np.sum(SE2 / SEr2)
 
 
-def fdicost(Bn, An, freq, X, Y, sX2, sY2, cXY, relax):
-    """Residual cost used by ``costtest`` (continuous-time, single channel)."""
+def fdicost(Bn, An, freq, X, Y, sX2, sY2, cXY, relax, Ts=None):
+    """Residual cost used by ``costtest`` (single channel).
+
+    ``Ts`` : sample time of a discrete-time model (evaluated on the unit
+    circle); ``None``/``0`` for a continuous-time model.
+    """
     freq = np.asarray(freq, dtype=float).ravel()
-    waxis = 1j * 2.0 * np.pi * freq
+    if Ts:
+        waxis = np.exp(1j * 2.0 * np.pi * freq * Ts)
+    else:
+        waxis = 1j * 2.0 * np.pi * freq
     col = lambda a: np.asarray(a).reshape(freq.size, 1)
     return btlsfdi_res(Bn, An, freq, col(X), col(Y), col(sX2), col(sY2),
                        col(cXY), relax, waxis)

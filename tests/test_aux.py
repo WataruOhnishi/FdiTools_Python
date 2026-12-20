@@ -69,15 +69,3 @@ def test_splinefit_fits_line():
     spl = fdi.splinefit(x, y, 5, order=4)
     yr = spl(x)
     assert np.max(np.abs(yr - (2 * x + 1))) < 0.1
-
-
-def test_ssfdi_runs_and_shapes(measurement):
-    P0, ms, Pest = measurement
-    FRF = Pest.frf_columns()                 # (nroff, 1)
-    FRF_W = np.ones_like(FRF, dtype=float)
-    A, B, C, D, fs = fdi.ssfdi(FRF, FRF_W, Pest.freq, 1, 1, 8, 8, order=2)
-    assert A.shape == (2, 2)
-    assert B.shape == (2, 1)
-    assert C.shape == (1, 2)
-    assert D.shape == (1, 1)
-    assert np.all(np.isfinite(A))

@@ -3,7 +3,8 @@ function [err,var,tag] = chi2test(X,Y,freq,FRF,sCR,SYS)
 %   [err,var,tag] = chi2test(X,Y,freq,FRF,sCR,SYS)
 % X,Y,freq  : Input & output frequency domain data
 % FRF       : Measurement Frequncy Response Matrix
-% sCR       : Cramer-Rao underbound of measurement
+% sCR       : per-component (real/imag) std of the measured FRF, as returned
+%             by time2frf_ml (UserData.sCR = sG/sqrt(2))
 % SYS       : structured estimated models for comparison
 % err,tag   : absolute error between tag model and data
 % var       : absolute 95% chi^2 confidence bounds
@@ -16,11 +17,13 @@ nrofh = nrofi*nrofo;                % number of transfer functions
 nrofm = length(struct2cell(SYS));   % number of system models
 
 % Calculation of 95% chi2 confidence bounds
+% |FRF-FRFsys|^2/sCR^2 is chi^2 distributed with 2 degrees of freedom, so
+% the 95% bound is chi2inv(0.95,2)*sCR^2 = -2*log(0.05)*sCR^2.
 model_c = struct2cell(SYS);
-N_alfa = 10.5966;
+N_alfa = -2*log(1-0.95);            % = 5.9915
 var = zeros(nroff,nrofh);
 for h=1:nrofh
-    var(:,h) = N_alfa*sCR(:,h)/2;
+    var(:,h) = N_alfa*sCR(:,h).^2;
 end
 
 % Calculation of residual modelling error
@@ -31,8 +34,7 @@ cnt = zeros(nrofm,nrofh);
 for h=1:nrofh
     i = ceil(h/nrofo); o = h-(i-1)*nrofo;
     for m=1:nrofm
-        [Bn,An] = tfdata(model_c{m}(o,i),'v');
-        FRFsys = squeeze(freqresp(tf(Bn,An),freq*2*pi));
+        FRFsys = squeeze(freqresp(model_c{m}(o,i),freq*2*pi));
         err(:,m,h) = abs(FRF(:,h)-FRFsys).^2;
         for f=1:nroff
             if err(f,m,h) > var(f,h)

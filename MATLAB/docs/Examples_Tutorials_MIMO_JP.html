@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examples_Tutorials_MIMO_JP</title>
+<style>
+body{font-family:-apple-system,"Segoe UI","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+     line-height:1.7;max-width:860px;margin:24px auto;padding:0 20px;color:#1b1f24;}
+h1{font-size:22px;border-bottom:3px solid #0366d6;padding-bottom:6px;}
+h2{font-size:18px;margin-top:26px;border-bottom:1px solid #d0d7de;padding-bottom:3px;}
+h3{font-size:15px;margin-top:18px;color:#0b3d91;}
+code{background:#f3f4f6;padding:1px 4px;border-radius:4px;font-family:Consolas,Menlo,monospace;font-size:90%;}
+pre{background:#f6f8fa;border:1px solid #d0d7de;border-radius:6px;padding:10px 12px;overflow:auto;}
+pre code{background:none;padding:0;}
+table{border-collapse:collapse;margin:12px 0;}
+th,td{border:1px solid #d0d7de;padding:6px 9px;text-align:left;font-size:14px;vertical-align:top;}
+th{background:#f3f4f6;}
+img{max-width:100%;height:auto;border:1px solid #eaecef;border-radius:6px;}
+blockquote{margin:12px 0;padding:6px 14px;border-left:4px solid #f0c36d;background:#fff8e6;color:#444;}
+a{color:#0366d6;text-decoration:none;}
+@media print{body{max-width:none;margin:0;font-size:11pt;}
+  h1,h2,h3{page-break-after:avoid;} pre,table,img,blockquote{page-break-inside:avoid;}
+  a{color:#000;text-decoration:none;}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head><body>
+<blockquote>
+<p>🇬🇧 English: <a href="Examples_Tutorials_MIMO.html">Examples_Tutorials_MIMO.md</a></p>
+</blockquote>
+<h1 id="fditools-30-mimo">FdiTools 3.0 — MIMO チュートリアル</h1>
+<p><code>Examples/Tutorial_4_MIMO</code> の結果ギャラリーです。本チュートリアルでは、<strong>単一の 2×2 プラントに対する多変数ワークフロー全体</strong>を一通りたどります。すなわち、励振の設計、2 通りの方法による FRF（周波数応答関数）の測定、そして構造化されたモーダルモデルのフィッティングです。これらは <a href="Examples_Steps_MIMO_JP.html">MIMO ステップシリーズ</a> と同じベンチマーク（<code>mimobench</code>）および同じルーチンを用いているため、両者を並べて読むことができます。
+<a href="Examples_Steps_SISO_JP.html">SISO ステップ</a>、<a href="Examples_Tutorials_SISO_JP.html">SISO チュートリアル</a> も参照してください。</p>
+<h2 id="_1">ベンチマークと設定</h2>
+<p><code>mimobench</code> は 2 入力／2 出力の、相反性をもつ比例減衰のモーダルプラントで、3 つの柔軟モードをもちます。各モードは 2 次の分母上のランク 1 留数 <code>g·φφᵀ</code> で表されます（したがって <code>frf2modal</code> が対象とする構造に一致します）。(1,1) の DC ゲインは 0 dB に正規化されています。</p>
+<table>
+<thead>
+<tr>
+<th>モード</th>
+<th>周波数 <code>wn</code> [Hz]</th>
+<th>減衰 <code>ζ</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>40</td>
+<td>0.010</td>
+</tr>
+<tr>
+<td>2</td>
+<td>95</td>
+<td>0.015</td>
+</tr>
+<tr>
+<td>3</td>
+<td>180</td>
+<td>0.020</td>
+</tr>
+</tbody>
+</table>
+<p>出力モード形状 <code>φ = [1 1 1; 0.6 −0.8 0.4]</code> は真の（ランク 1 の）相互結合を生み出すため、非対角項 <code>G₁₂</code>、<code>G₂₁</code> は物理的に意味をもちます。すなわち数値的なノイズではありません。</p>
+<table>
+<thead>
+<tr>
+<th>設定</th>
+<th>値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>サンプリング <code>fs</code></td>
+<td>2500 Hz</td>
+</tr>
+<tr>
+<td>分解能 <code>df</code></td>
+<td>1 Hz</td>
+</tr>
+<tr>
+<td>励振帯域</td>
+<td>1 – 500 Hz</td>
+</tr>
+<tr>
+<td>周期数 / 過渡</td>
+<td><code>nrofp = 5</code> / <code>trans = 1</code></td>
+</tr>
+<tr>
+<td>出力雑音</td>
+<td><code>1e-3</code>（FRF のフロアを決める）</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="a">方法 A — 直交マルチサイン、多重実験</h2>
+<p><code>multisine(nrofi = 2)</code> は 2 つの直交（Hadamard）実験を生成します。各実験では両方の入力が、入力行列 <code>U(2×2)</code> をすべての励振線で可逆にするような位相パターンで駆動されます。そのため <code>G = Y/U</code> によって<strong>すべての線で完全な 2×2 FRF</strong> が得られます（チャネルごとに完全な分解能）。これは <a href="Examples_Steps_MIMO_JP.html">Step_MIMO2</a> の MIMO FRF です。</p>
+<p><img alt="2×2 FRF, orthogonal multiple experiments" src="../Examples/plot/Tutorial_4_MIMO_01.png" />
+<em>推定値（オレンジ）が帯域全体にわたって真のプラント（青）に重なっています。深い反共振点と高周波のロールオフ（低 SNR）のみでばらつきが見られます。</em></p>
+<hr />
+<h2 id="b">方法 B — ジッパーマルチサイン、単一実験</h2>
+<p>記録は 1 つだけです。入力 1 は奇数の励振線を、入力 2 は偶数の励振線を励振します。どの励振線でも 1 つの入力のみがアクティブなので、各 FRF <strong>列</strong>を直接読み取ることができます。<code>time2frf_ml</code> が各列を完全なグリッド上へ補間します。実験は 2 回ではなく 1 回で済みますが、その代償としてチャネルごとの分解能は<strong>半分</strong>になります。</p>
+<p><img alt="2×2 FRF, zippered single experiment" src="../Examples/plot/Tutorial_4_MIMO_02.png" />
+<em>非対角の相互項を含む 4 つすべての要素が真のプラントを追従しています。これは <code>mimobench</code> が有意な（ランク 1 の）結合をもつためです。チャネルごとの線間隔より鋭い共振があれば、それが制約要因となります（モードが非常に鋭い場合に用いる直交・完全分解能の LPM の代替については <a href="Examples_Steps_MIMO_JP.html">Step_MIMO3</a> を参照してください）。</em></p>
+<hr />
+<h2 id="frf2modal">構造化モーダル同定（<code>frf2modal</code>）</h2>
+<p><code>mimobench</code> は比例減衰でランク 1 のモーダルシステムなので、<code>frf2modal</code> は<strong>直交 FRF 推定値</strong> <code>Pa</code> から直接モーダルパラメータを復元します。これはまさに Step_MIMO5 の流れです。2 段階法ではまず加法モデルをフィッティングし（極は非線形最小二乗、留数は変数射影による）、続いて各留数をランク 1 へ射影し（SVD）、FRF に対して精緻化します（van der Hulst et al., <em>MSSP</em> 247 (2026) 113948）。</p>
+<p><img alt="2×2 structured modal identification" src="../Examples/plot/Tutorial_4_MIMO_03.png" />
+<em>真のプラント、ノンパラメトリック FRF、同定されたモーダルモデルが帯域全体で重なっています。</em></p>
+<p>コンソール出力（モーダルパラメータと FRF フィット。周波数と減衰は本質的に厳密に復元されています）:</p>
+<pre><code>--- identified modal parameters ---
+ mode |  wn_true   wn_est [Hz] |  z_true    z_est
+   1  |    40.00     40.00     |  0.010    0.010
+   2  |    95.00     95.00     |  0.015    0.015
+   3  |   180.00    179.99     |  0.020    0.020
+modal model FRF fit vs true : 99.08 %
+</code></pre>
+<p><code>'damping','general'</code> を指定した 2 回目の呼び出しは<strong>複素</strong>モード形状をフィッティングします（一般粘性減衰、式 (2)、(6)、(46)）。これは比例減衰のデータもフィッティングでき、その場合の複素モード形状は本質的に実数になります。したがって減衰構造が未知の場合の安全な既定値となります:</p>
+<pre><code>general-damping wn_est [Hz] : 40.00 94.99 180.00
+general modal FRF fit vs true: 99.06 %
+</code></pre>
+<hr />
+<h3 id="_2">再現方法</h3>
+<pre><code class="language-matlab">cd Examples
+addpath(genpath('../src'))
+Tutorial_4_MIMO          % runs methods A &amp; B + modal identification
+savefigs('Tutorial_4_MIMO')
+</code></pre>
+<h3 id="_3">要点</h3>
+<ul>
+<li><strong>直交 vs ジッパー</strong>: 直交方式は <code>n_in</code> 回の実験を必要とするが完全な分解能が得られる。ジッパー方式は 1 つの記録で済むが、チャネルごとの分解能は半分になる。</li>
+<li><strong>1 つのベンチマークでパイプライン全体</strong>: Step_MIMO シリーズと同じ <code>mimobench</code> とルーチン（設計 → FRF → モーダルモデル）を用いるため、結果を直接比較できる。</li>
+<li><strong><code>frf2modal</code></strong> は測定された FRF から物理的なモーダルパラメータ（周波数、減衰、ランク 1 のモード形状）を、比例減衰または一般粘性減衰のもとで復元する。</li>
+</ul>
+<hr><p style="color:#8a8f98;font-size:12px">Generated from Examples_Tutorials_MIMO_JP.md by private-notes/build_html.py — edit the .md, not this file.</p>
+</body></html>

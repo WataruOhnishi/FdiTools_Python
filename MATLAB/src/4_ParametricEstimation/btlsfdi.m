@@ -1,10 +1,10 @@
 function [Hbtls,Hgtls] = btlsfdi(varargin)
 %BTLSFDI - Bootstrapped Total Least Squares Estimation (MIMO).
 % structured input
-%   [Hbtls,Hgtls] = btlsfdi(Pest,n,mh,ml,iter,relax,max_err)
+%   [Hbtls,Hgtls] = btlsfdi(Pest,n,mh,ml,relax,max_iter,max_err,cORd)
 % Pest        : Estimated model structure (frd) obtained by time2frf_ml.m
 % FdiTools classical input
-%   [Hbtls,Hgtls] = btlsfdi(X,Y,freq,n,mh,ml,sY2,sX2,cXY,iter,relax,max_err,fs)
+%   [Hbtls,Hgtls] = btlsfdi(X,Y,freq,n,mh,ml,sY2,sX2,cXY,relax,max_iter,max_err,cORd,fs)
 % X,Y,freq    : Input & output frequency domain data
 % sX2,sY2     : variance of X & Y frequency domain data
 % cXY         : Covariance between X & Y frequency domain data
@@ -53,6 +53,9 @@ else % FdiTools classical input
     fs = varargin{14};
 end
 
+
+% Frequency normalisation (continuous time): identify in s/ws, see fdi_fnorm
+[freq,wsc] = fdi_fnorm(freq,cORd);
 
 nrofi = size(X,2);                      % number of inputs
 nrofo = size(Y,2);                      % number of outputs
@@ -107,6 +110,7 @@ while (iter<=max_iter)&&(err>max_err)
 
     % Calculation of column covariance matrix (Cwj^1/2)
     C = zeros(nrofh*(nrofp+1),nrofp+1);
+    ib = 0;                             % numerator column offset
     for h=1:nrofh
         i=ceil(h/nrofo); o=h-(i-1)*nrofo;
         MytMy = zeros(n+1,n+1);
@@ -118,30 +122,27 @@ while (iter<=max_iter)&&(err>max_err)
         for p=n:-1:0
             for q=n:-1:0
                 MytMy(n-p+1,n-q+1) = ...
-                2*real(((-1)^q)*sum(waxis.^(p+q).*(sY2(:,o)./SEr2)));
+                2*real(sum(waxis.^p.*conj(waxis.^q).*(sY2(:,o)./SEr2)));
             end
         end
         for p=M_mh(h):-1:M_ml(h)
             for q=M_mh(h):-1:M_ml(h)
                 MxtMx(M_mh(h)-p+1,M_mh(h)-q+1) = ...
-                2*real(((-1)^q)*sum(waxis.^(p+q).*(sX2(:,i)./SEr2)));
+                2*real(sum(waxis.^p.*conj(waxis.^q).*(sX2(:,i)./SEr2)));
             end
         end
         for p=n:-1:0
             for q=M_mh(h):-1:M_ml(h)
                 MytMx(n-p+1,M_mh(h)-q+1) = ...
-                -2*real(((-1)^q)*sum(waxis.^(p+q).*(cXY(:,h)./SEr2)));
+                -2*real(sum(waxis.^p.*conj(waxis.^q).*(cXY(:,h)./SEr2)));
             end
         end
         MtM=[MytMy MytMx ; MytMx' MxtMx];
-        cols = (1:n+1+M_mh(h)-M_ml(h)+1);
-        rows = (h-1)*(nrofp+1)+1:(h-1)*(nrofp+1)+(n+1+M_mh(h)-M_ml(h)+1);
-        try chol(A)
-            C(rows,cols) = chol(MtM);
-        catch 
-            C(rows,cols) = [chol(MytMy) MytMx ; MytMx' MxtMx];
-            disp('Matrix is not positive definite')
-        end   
+        nb = M_mh(h)-M_ml(h)+1;             % numerator coefficients of H(h)
+        cols = [1:n+1, n+1+ib+(1:nb)];      % columns of [A | B_h] in J
+        rows = (h-1)*(nrofp+1)+(1:n+1+nb);
+        C(rows,cols) = covroot(MtM);
+        ib = ib + nb;
     end
 
     % Calculation of generalized right singular vector (Xg)
@@ -156,6 +157,21 @@ while (iter<=max_iter)&&(err>max_err)
     fprintf('Iter %g: index = %g, cost = %g, rel.err = %g\n',...
     iter,iter,cost,err)  
 end
-Hbtls = ba2hm(Bb,Ab,nrofi,nrofo);
+if cORd == 'd', Hbtls = ba2hm(Bb,Ab,nrofi,nrofo,1/fs);
+else,           Hbtls = ba2hm(Bb,Ab,nrofi,nrofo);
+end
+Hbtls = fdi_fdenorm(Hbtls,wsc); Hgtls = fdi_fdenorm(Hgtls,wsc);   % back to s
 
+end
+
+function R = covroot(M)
+% Square root R (R'*R = M) of a column covariance matrix. Cholesky when M is
+% positive definite; symmetric eigen-decomposition when it is only positive
+% semi-definite (e.g. noise-free input, sX2 = 0).
+M = (M+M')/2;
+[R,flag] = chol(M);
+if flag ~= 0
+    [V,D] = eig(M);
+    R = diag(sqrt(max(diag(D),0)))*V';
+end
 end

@@ -37,21 +37,26 @@ def hfrf(Hm, freq):
     nrofo, nrofi = Hm.shape
     freq = np.asarray(freq, dtype=float).ravel()
     nroff = freq.size
-    s = 1j * 2.0 * np.pi * freq
+    from .conversions import eval_tf
 
     FRF = np.zeros((nroff, nrofi * nrofo), dtype=complex)
     for h in range(nrofi * nrofo):
         i = h // nrofo
         o = h - i * nrofo
-        sys = control.tf(Hm[o, i])
-        FRF[:, h] = np.array([complex(sys(sk)) for sk in s])
+        FRF[:, h] = eval_tf(Hm[o, i], freq)
     return FRF
 
 
 def cr_rao(X, Y, freq, B, A, sX2, sY2, cXY, n, mh, ml, cORd, fs=None):
-    """Cramer-Rao lower bound of the parameter covariance (Fisher matrix).
+    """Fisher information matrix of ``[a_1..a_n, b_mh..b_ml]`` (SISO).
 
-    Port of ``cr_rao.m`` (SISO).
+    Port of ``cr_rao.m``.  The Cramer-Rao bound (parameter covariance) is the
+    inverse of the returned matrix.
+
+    ``sX2``, ``sY2``, ``cXY`` are the **per-component** (co)variances, i.e. the
+    variance of the real part = half the variance of the complex noise, as
+    returned by :func:`time2frf_ml`.  Passing the full complex variances makes
+    the bound 2 times too large (3 dB).
     """
     B = np.asarray(B, dtype=float).ravel()
     A = np.asarray(A, dtype=float).ravel()

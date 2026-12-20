@@ -83,7 +83,11 @@ if ne > 1
             Y0(:,e,j) = th(1,:).';                  % spike coeff = transient-free
             U0(:,e,j) = Ue(Kidx(j),:).';
             res = Yw - Kr*th;
-            vY0(:,e,j) = (real(sum(conj(res).*res,1)).'/max(q,1)) * c11(1);
+            if q >= 1
+                vY0(:,e,j) = (real(sum(conj(res).*res,1)).'/q) * c11(1);
+            else
+                vY0(:,e,j) = NaN;                   % no degree of freedom left
+            end
         end
     end
     G = zeros(ny,nu,nl);  sG = zeros(ny,nu,nl);

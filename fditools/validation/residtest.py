@@ -17,7 +17,13 @@ def _xcorr_unbiased(x):
 
 
 def residtest(x, y, freq, FRF, SYS, sCR, fs):
-    """Return ``(lags, corr, cb50, frac50, tag, cb95, frac95)``."""
+    """Return ``(lags, corr, cb50, frac50, tag, cb95, frac95)``.
+
+    ``sCR`` : per-component (real/imag) std of the measured FRF, as returned by
+    :func:`time2frf_ml` (``UserData.sCR = sG/sqrt(2)``).  The residual is
+    normalised by the FRF std ``sG = sqrt(2)*sCR``; a residual that is only
+    noise exceeds the 50% / 95% bounds at about 50% / 5% of the lags.
+    """
     x = np.atleast_2d(x)
     y = np.atleast_2d(y)
     if x.shape[0] == 1:
@@ -68,7 +74,7 @@ def residtest(x, y, freq, FRF, SYS, sCR, fs):
         o = h - i * nrofo
         for m in range(nrofm):
             FRFsys = eval_channel(models[m], o, i, freq)
-            res = (FRF[:, h] - FRFsys) / sCR[:, h] ** 0.5
+            res = (FRF[:, h] - FRFsys) / (np.sqrt(2.0) * sCR[:, h])
             ac = _xcorr_unbiased(res) * ac_scale
             frac50[m, h] = np.count_nonzero(
                 np.abs(ac[select]) - cb50[select] > 0) / (2 * nroff - 2) * 100

@@ -62,9 +62,9 @@ Pest = time2frf_ml(dat, flagTime);
 % FRF with its standard deviation sigma_Ghat (Pintelon-Schoukens eq.2-38,
 % stored in UserData.sG).
 bode_fdi(Pest(1,1), [Pest.freq, Pest.UserData.sG(:,1)], ...
-    'legend', {'FRF','\sigma_{Ghat}'}, 'title', 'Motor-side');
+    'legend', {'FRF',['\sigma_{' char(284) '}']}, 'title', 'Motor-side');
 bode_fdi(Pest(2,1), [Pest.freq, Pest.UserData.sG(:,2)], ...
-    'legend', {'FRF','\sigma_{Ghat}'}, 'title', 'Load-side');
+    'legend', {'FRF',['\sigma_{' char(284) '}']}, 'title', 'Load-side');
 
 % 95% circular confidence band (eq.2-40): radius = sigma_Ghat * frfconf(p,M)
 % With this high-SNR record (many averaged periods M) the band is tight; it

@@ -82,7 +82,7 @@ subplot(212), plot(time(r0),y(rn,:))
 
 Pest = time2frf_ml(dat);
 bode_fdi({P0,Pest(1,1)},[Pest.freq,Pest.UserData.FRFn(:,1)], ...
-    'legend',{'true','estimated frd','noise'});
+    'legend',{'true','estimated frd','FRFn'});
 
 % 95% circular confidence band on the measured FRF (Pintelon-Schoukens
 % eq.2-40): radius = sigma_Ghat * frfconf(p, M). With the simulated noise and
@@ -123,8 +123,8 @@ bode_fdi({P0,Pest(1,1),SYS.wls,SYS.nls,SYS.ls},[Pest.freq,Pest.UserData.FRFn(:,1
     'legend',{'TRUE','FRF','WLS','NLS','LS','FRFn'});
 
 bode_fdi({P0,Pest(1,1),SYS.ml,SYS.btls,SYS.gtls},[Pest.freq,Pest.UserData.sG(:,1)], ...
-    'legend',{'TRUE','FRF','MLE','BTLS','GTLS','sG'});
+    'legend',{'TRUE','FRF','MLE','BTLS','GTLS',['\sigma_{' char(284) '}']});
 
 % best estimator
 bode_fdi({P0,Pest(1,1),SYS.btls},[Pest.freq,Pest.UserData.sG(:,1)], ...
-    'legend',{'TRUE','FRF','BTLS','sG'});
+    'legend',{'TRUE','FRF','BTLS',['\sigma_{' char(284) '}']});

@@ -1,5 +1,5 @@
 """Step 4 - Parametric estimation (Python port of
-``Examples/Step_4_ParametricEstimation.m``).
+``Examples/Step_5_ParametricEstimation.m``).
 
 SIMO (1 input, 2 outputs) estimation from the ``MultisineTypeA.mat`` motor-bench
 data with deterministic (WLS/NLS) and stochastic (ML/BTLS) estimators.
@@ -71,7 +71,7 @@ def main():
     save_fig(fig1, "step4_deterministic.png")
 
     fig2 = plt.figure(figsize=(11, 7))
-    bode_panel(fig2, ["ml", "btls", "gtls"], sG, "sG", "Stochastic estimators")
+    bode_panel(fig2, ["ml", "btls", "gtls"], sG, r"$\sigma_{\hat{G}}$", "Stochastic estimators")
     save_fig(fig2, "step4_stochastic.png")
 
     show()

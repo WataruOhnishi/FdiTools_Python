@@ -8,12 +8,16 @@ Returns ``(Hbtls, Hgtls)``.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 from ..frfdata import FrfData
-from ..auxiliary.conversions import theta2ba, ba2theta, ba2hm, hm2ba, vectorize_orders
+from ..auxiliary.conversions import (theta2ba, ba2theta, ba2hm, hm2ba, model_ts,
+                                    fdi_fnorm, fdi_fdenorm, warn_multi_input,
+                                    vectorize_orders)
 from ._residuals import waxis_of, qsvd, btlsfdi_res
-from .gtlsfdi import gtlsfdi, _chol_block, _solve_qsvd, _as2d
+from .gtlsfdi import gtlsfdi, _cov_root, _col_cov, _solve_qsvd, _as2d
 
 
 def btlsfdi(*args, verbose=False):
@@ -44,7 +48,12 @@ def btlsfdi(*args, verbose=False):
     nrofb = int(np.sum(mh - ml)) + nrofh
     nrofp = nrofb + n
 
-    Hgtls, waxis = gtlsfdi(X, Y, freq, n, mh, ml, sX2, sY2, cXY, cORd, fs)
+    warn_multi_input(nrofi, "btlsfdi")
+    # frequency normalisation (continuous time): identify in s/ws
+    freq, wsc = fdi_fnorm(freq, cORd)
+    with warnings.catch_warnings():                 # warned once, above
+        warnings.simplefilter("ignore", UserWarning)
+        Hgtls, waxis = gtlsfdi(X, Y, freq, n, mh, ml, sX2, sY2, cXY, cORd, fs)
 
     Bb, Ab = hm2ba(Hgtls)
     Xg0 = np.concatenate(([1.0], ba2theta(Bb, Ab, n, mh, ml)))
@@ -75,7 +84,8 @@ def btlsfdi(*args, verbose=False):
             index += cnt
         J = np.block([[np.real(P), -np.real(Q)], [np.imag(P), -np.imag(Q)]])
 
-        C = np.zeros((nrofh * (nrofp + 1), nrofp + 1), dtype=complex)
+        C = np.zeros((nrofh * (nrofp + 1), nrofp + 1))
+        ib = 0                                      # numerator column offset
         for h in range(nrofh):
             i = h // nrofo
             o = h - i * nrofo
@@ -83,24 +93,12 @@ def btlsfdi(*args, verbose=False):
             SEr2 = (sX2[:, i] * np.abs(Num[:, h]) ** 2
                     + sY2[:, o] * np.abs(Den) ** 2
                     - 2.0 * np.real(cXY[:, h] * Den * np.conj(Num[:, h]))) ** relax
-            MytMy = np.zeros((n + 1, n + 1), dtype=complex)
-            MxtMx = np.zeros((cnt, cnt), dtype=complex)
-            MytMx = np.zeros((n + 1, cnt), dtype=complex)
-            for p in range(n, -1, -1):
-                for q in range(n, -1, -1):
-                    MytMy[n - p, n - q] = 2.0 * np.real(((-1) ** q)
-                        * np.sum(waxis ** (p + q) * (sY2[:, o] / SEr2)))
-            for p in range(mh[h], ml[h] - 1, -1):
-                for q in range(mh[h], ml[h] - 1, -1):
-                    MxtMx[mh[h] - p, mh[h] - q] = 2.0 * np.real(((-1) ** q)
-                        * np.sum(waxis ** (p + q) * (sX2[:, i] / SEr2)))
-            for p in range(n, -1, -1):
-                for q in range(mh[h], ml[h] - 1, -1):
-                    MytMx[n - p, mh[h] - q] = -2.0 * np.real(((-1) ** q)
-                        * np.sum(waxis ** (p + q) * (cXY[:, h] / SEr2)))
-            block = _chol_block(MytMy, MytMx, MxtMx)
+            MtM = _col_cov(waxis, n, mh[h], ml[h],
+                           sY2[:, o] / SEr2, sX2[:, i] / SEr2, cXY[:, h] / SEr2)
+            cols = np.concatenate([np.arange(n + 1), n + 1 + ib + np.arange(cnt)])
             r0 = h * (nrofp + 1)
-            C[r0:r0 + (n + 1 + cnt), :(n + 1 + cnt)] = block
+            C[r0:r0 + (n + 1 + cnt), cols] = _cov_root(MtM)
+            ib += cnt
 
         Xg = _solve_qsvd(J, C, nrofp)
         Bb, Ab = theta2ba(Xg[1:], n, mh, ml)
@@ -110,5 +108,5 @@ def btlsfdi(*args, verbose=False):
         if verbose:
             print(f"Iter {it}: cost = {cost:g}, rel.err = {err:g}")
 
-    Hbtls = ba2hm(Bb, Ab, nrofi, nrofo)
-    return Hbtls, Hgtls
+    Hbtls = ba2hm(Bb, Ab, nrofi, nrofo, model_ts(cORd, fs))
+    return fdi_fdenorm(Hbtls, wsc), fdi_fdenorm(Hgtls, wsc)   # back to s

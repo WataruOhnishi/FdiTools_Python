@@ -25,7 +25,13 @@ def f2t(X, N=None):
 def t2f(x, N=None):
     """Fourier-series coefficients from time signals.
 
-    ``X = [X(1); 2*X(2:floor(N/2))]/N`` (single-sided, DC un-doubled).
+    ``X = [X(1); 2*X(2:floor(N/2))]/N`` (single-sided, DC un-doubled), i.e. a
+    Fourier *series* scaling (a sine of amplitude ``A`` gives ``|X| = A``), not
+    the ``1/sqrt(N)`` DFT of Pintelon & Schoukens eq. (2-2).
+
+    If ``N`` is omitted the next power of two is used and ``x`` is
+    **zero-padded**: for a periodic signal pass ``N`` = number of samples of an
+    integer number of periods, otherwise the spectrum leaks.
     """
     x = np.asarray(x)
     one_d = x.ndim == 1

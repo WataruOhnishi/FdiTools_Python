@@ -1,6 +1,6 @@
 """H1 estimation of the FRF with windowing (port of ``time2frf_h1.m``).
 
-As in the original, ``fl``/``fh`` are frequency-line (bin) numbers; the toolbox
+``fl``/``fh`` are frequencies in Hz (lines ``round(fl/df)`` .. ``round(fh/df)``); the toolbox
 examples use ``df = 1`` so they coincide with Hz.
 """
 
@@ -14,7 +14,7 @@ def _window(kind, n):
     if kind == 0:
         return np.ones(n)
     if kind == 1:
-        return windows.hann(n, sym=True)
+        return windows.hann(n + 2, sym=True)[1:-1]   # MATLAB hanning(n): no zero end points
     if kind == 2:
         return windows.chebwin(n, at=100)
     if kind == 3:
@@ -33,18 +33,21 @@ def time2frf_h1(x, y, fs, fl, fh, df, window=0):
     nroft, l = y.shape
     nrofs = int(round(fs / df))
     nrofp = nroft // nrofs
-    freq = fs * np.arange(fl / df, fh / df + 1) / nrofs
+    # fl, fh are frequencies [Hz]; kl, kh the first & last DFT line of the band
+    kl = int(round(fl / df))
+    kh = int(round(fh / df))
+    freq = np.arange(kl, kh + 1) * df
 
     win = _window(window, nrofs)
-    nline = fh - fl + 1
+    nline = kh - kl + 1
 
     X = np.zeros((nline, m * nrofp), dtype=complex)
     Y = np.zeros((nline, l * nrofp), dtype=complex)
     for k in range(nrofp):
         Xk = np.fft.fft(x[k * nrofs:(k + 1) * nrofs, :] * win[:, None], axis=0)
         Yk = np.fft.fft(y[k * nrofs:(k + 1) * nrofs, :] * win[:, None], axis=0)
-        X[:, k * m:(k + 1) * m] = Xk[fl:fh + 1, :]
-        Y[:, k * l:(k + 1) * l] = Yk[fl:fh + 1, :]
+        X[:, k * m:(k + 1) * m] = Xk[kl:kh + 1, :]
+        Y[:, k * l:(k + 1) * l] = Yk[kl:kh + 1, :]
 
     coh = np.zeros((nline, l))
     FRF = np.zeros((nline, m * l), dtype=complex)

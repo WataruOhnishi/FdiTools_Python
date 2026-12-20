@@ -1,5 +1,7 @@
 # FdiTools 3.0 — SISO Tutorials
 
+> 🇯🇵 日本語版: [Examples_Tutorials_SISO_JP.md](Examples_Tutorials_SISO_JP.md)
+
 Result gallery for the single-input tutorials. See also
 [SISO Steps](Examples_Steps_SISO.md), [MIMO Steps](Examples_Steps_MIMO.md),
 [MIMO Tutorial](Examples_Tutorials_MIMO.md).
@@ -48,20 +50,23 @@ Excitation designs and per-band FRFs for the three experiments:
 
 ![exp 1 crest factors](../Examples/plot/Tutorial_2_iterative_01.png)
 ![exp 1 spectra](../Examples/plot/Tutorial_2_iterative_02.png)
-![exp 1 time data](../Examples/plot/Tutorial_2_iterative_03.png)
-![exp 1 FRF](../Examples/plot/Tutorial_2_iterative_04.png)
-![exp 2 crest factors](../Examples/plot/Tutorial_2_iterative_05.png)
-![exp 2 spectra](../Examples/plot/Tutorial_2_iterative_06.png)
-![exp 2 time data](../Examples/plot/Tutorial_2_iterative_07.png)
-![exp 2 FRF](../Examples/plot/Tutorial_2_iterative_08.png)
-![exp 3 crest factors](../Examples/plot/Tutorial_2_iterative_09.png)
-![exp 3 spectra](../Examples/plot/Tutorial_2_iterative_10.png)
-![exp 3 time data](../Examples/plot/Tutorial_2_iterative_11.png)
-![exp 3 FRF](../Examples/plot/Tutorial_2_iterative_12.png)
+![exp 1 FRF](../Examples/plot/Tutorial_2_iterative_03.png)
+![exp 2 crest factors](../Examples/plot/Tutorial_2_iterative_04.png)
+![exp 2 spectra](../Examples/plot/Tutorial_2_iterative_05.png)
+![exp 2 time data](../Examples/plot/Tutorial_2_iterative_06.png)
+![exp 2 FRF](../Examples/plot/Tutorial_2_iterative_07.png)
+![exp 3 crest factors](../Examples/plot/Tutorial_2_iterative_08.png)
+![exp 3 spectra](../Examples/plot/Tutorial_2_iterative_09.png)
+![exp 3 time data](../Examples/plot/Tutorial_2_iterative_10.png)
+![exp 3 FRF](../Examples/plot/Tutorial_2_iterative_11.png)
 
 Single vs iterative experiment, and the resulting estimation error:
 
-![single experiment FRF](../Examples/plot/Tutorial_2_iterative_13.png)
+![single experiment FRF with 95% band](../Examples/plot/Tutorial_2_iterative_12.png)
+![iterative experiment FRF with 95% band](../Examples/plot/Tutorial_2_iterative_13.png)
+*The shaded 95% confidence band (frfconf x sG, on magnitude and phase) shrinks
+above 100 Hz after the iterative design; where the band covers the full
++/-180 deg the phase is not reliable.*
 ![estimation error: single vs iterative](../Examples/plot/Tutorial_2_iterative_14.png)
 *Key result: the iterative design lowers the estimation error in the targeted
 high-frequency range.*
